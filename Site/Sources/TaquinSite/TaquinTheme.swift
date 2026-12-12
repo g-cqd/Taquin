@@ -55,6 +55,8 @@ internal import Esperluette
     "tq-empty-note",
     "tq-spec-list",
     "tq-spec-row",
+    "tq-spec-key",
+    "tq-spec-val",
     "tq-spec-prose",
     "tq-footer"
 )
@@ -539,12 +541,26 @@ enum TaquinTheme {
                     gap(ThemeVars.space2)
                 }
                 Rule(tqSpecRow) {
-                    display(.flex)
-                    justifyContent(.spaceBetween)
-                    gap(ThemeVars.space4)
+                    display(.grid)
+                    custom("grid-template-columns", "7.5rem 1fr")
+                    custom("column-gap", "var(--space-4)")
+                    custom("row-gap", "0.2rem")
+                    alignItems(.baseline)
                     padding(.blockEnd, ThemeVars.space2)
                     border(.blockEnd, 1.px, .solid, ThemeVars.rule)
                     fontSize(0.84.rem)
+                }
+                Rule(tqSpecKey) {
+                    color(ThemeVars.fg)
+                    fontWeight(.medium)
+                }
+                Rule(tqSpecVal) {
+                    fontFamily(ThemeVars.fontMono)
+                    fontSize(0.78.rem)
+                    color(ThemeVars.muted)
+                    fontVariantNumeric(.tabularNums)
+                    textAlign(.left)
+                    lineHeight(1.55)
                 }
                 Rule(tqFooter) {
                     margin(.blockStart, ThemeVars.space6)
@@ -595,6 +611,9 @@ enum TaquinTheme {
                     }
                     Rule(.class(tqBoardMicro) >> .class(tqTile)) {
                         fontSize(0.75.rem)
+                    }
+                    Rule(tqSpecRow) {
+                        custom("grid-template-columns", "1fr")
                     }
                 }
             }

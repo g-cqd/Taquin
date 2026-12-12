@@ -320,8 +320,8 @@ struct TaquinHomePage: Page {
     private func specRow(_ title: String, _ value: String) -> HTMLFlow {
         HTMLFlow {
             div(classes: .class(TaquinTheme.tqSpecRow)) {
-                span(title)
-                span(value, classes: .class(TaquinTheme.tqTelemetry))
+                span(title, classes: .class(TaquinTheme.tqSpecKey))
+                span(value, classes: .class(TaquinTheme.tqSpecVal))
             }
         }
     }

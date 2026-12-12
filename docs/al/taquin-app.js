@@ -105,7 +105,7 @@ export function boot(ctx = {}) {
   rt.defSignal("inversions", 0);
   rt.defSignal("gridLabel", "3×3");
   rt.defSignal("statusText", "Loading WebAssembly…");
-  rt.defSignal("solveMeta", "Click Solve (IDA*) or move tiles with arrows, swipe, or click.");
+  rt.defSignal("solveMeta", "Use arrow keys, swipe, or click a tile — or press Solve.");
   rt.defSignal("historyCount", "0");
   rt.defSignal("solutionCount", "—");
   rt.defSignal("showHints", false);
@@ -337,8 +337,8 @@ function renderStepTable() {
     note.className = "tq-empty-note";
     note.textContent =
       activeTab === "solution"
-        ? "Click Solve (IDA*) to compute every optimal step, or switch to Your Moves."
-        : "No moves recorded yet. Use arrow keys, swipe, or click any adjacent tile.";
+        ? "Press Solve to compute every step, or switch to Your Moves."
+        : "No moves yet. Slide a tile with arrow keys, swipe, or click.";
     tableBodyEl.replaceChildren(note);
     return;
   }
@@ -415,7 +415,7 @@ function applyMove(dir, fromPlayback = false) {
     activeTab = "history";
     tabSolution.classList.remove("tq-tab-active");
     tabHistory.classList.add("tq-tab-active");
-    rt.set("solveMeta", "Click Solve (IDA*) to compute the optimal path from this position.");
+    rt.set("solveMeta", "Press Solve to compute a path from this position.");
   }
   renderBoard();
   updateMetrics();
@@ -452,7 +452,7 @@ function generateNew(targetWidth = width) {
   activeTab = "history";
   tabSolution.classList.remove("tq-tab-active");
   tabHistory.classList.add("tq-tab-active");
-  rt.set("solveMeta", `Generated uniformly shuffled solvable ${width}×${width} board in ${genUs} µs.`);
+  rt.set("solveMeta", `Uniformly shuffled ${width}×${width} board · ${genUs} µs`);
   renderBoard();
   updateMetrics();
   renderStepTable();

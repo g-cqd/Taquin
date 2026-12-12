@@ -15,7 +15,7 @@
       "listChanged" : false
     }
   },
-  "description" : "Interactive N×N Jeu de Taquin (15-puzzle) with optimal IDA* solving compiled from al to WebAssembly.",
+  "description" : "Interactive N×N Jeu de Taquin (15-puzzle) compiled from al to WebAssembly.",
   "protocolVersion" : "2025-03-26",
   "serverInfo" : {
     "name" : "g-cqd-github-io",

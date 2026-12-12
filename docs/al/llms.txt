@@ -1,7 +1,7 @@
 # Taquin
 
-> Interactive N×N Jeu de Taquin (15-puzzle) with optimal IDA* solving compiled from al to WebAssembly.
+> Interactive N×N Jeu de Taquin (15-puzzle) compiled from al to WebAssembly.
 
 ## Pages
 
-- [Taquin — Jeu de Taquin](https://g-cqd.github.io/Taquin/al/index.md): Play and solve the 1874 sliding puzzle (3×3 to 10×10) with an optimal IDA* solver compiled from al to WebAssembly.
+- [Taquin — Jeu de Taquin](https://g-cqd.github.io/Taquin/al/index.md): Play and solve the 1874 sliding puzzle (3×3 to 10×10) compiled from al to WebAssembly.

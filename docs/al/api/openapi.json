@@ -1,6 +1,6 @@
 {
   "info" : {
-    "description" : "Interactive N×N Jeu de Taquin (15-puzzle) with optimal IDA* solving compiled from al to WebAssembly.",
+    "description" : "Interactive N×N Jeu de Taquin (15-puzzle) compiled from al to WebAssembly.",
     "title" : "Taquin API",
     "version" : "1.0.0"
   },

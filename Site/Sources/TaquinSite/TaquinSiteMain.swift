@@ -10,7 +10,7 @@ enum TaquinSignals {
     static let inversions = Signal("inversions", initial: 0)
     static let gridLabel = Signal("gridLabel", initial: "3×3")
     static let statusText = Signal("statusText", initial: "Loading WebAssembly…")
-    static let solveMeta = Signal("solveMeta", initial: "Click Solve (IDA*) or move tiles with arrows, swipe, or click.")
+    static let solveMeta = Signal("solveMeta", initial: "Use arrow keys, swipe, or click a tile — or press Solve.")
     static let historyCount = Signal("historyCount", initial: "0")
     static let solutionCount = Signal("solutionCount", initial: "—")
     static let showHints = Signal("showHints", initial: false)
@@ -48,7 +48,7 @@ struct TaquinSite: Site {
         SiteConfiguration(
             title: "Taquin",
             summary:
-                "Interactive N×N Jeu de Taquin (15-puzzle) with optimal IDA* solving compiled from al to WebAssembly.",
+                "Interactive N×N Jeu de Taquin (15-puzzle) compiled from al to WebAssembly.",
             host: "g-cqd.github.io",
             baseURL: "https://g-cqd.github.io/Taquin/al",
             locales: [.english],
@@ -95,7 +95,7 @@ struct TaquinHomePage: Page {
         PageMetadata(
             title: "Taquin — Jeu de Taquin",
             description:
-                "Play and solve the 1874 sliding puzzle (3×3 to 10×10) with an optimal IDA* solver compiled from al to WebAssembly."
+                "Play and solve the 1874 sliding puzzle (3×3 to 10×10) compiled from al to WebAssembly."
         )
     }
 
@@ -114,25 +114,37 @@ struct TaquinHomePage: Page {
                 p("Jeu de Taquin · 1874", classes: .class(TaquinTheme.tqEyebrow))
                 h1("Taquin")
                 p(
-                    "Invented by postmaster Noyes Palmer Chapman in 1874 and popularized worldwide in 1880 as the 15-puzzle, the jeu de taquin sparked one of mathematics' most famous challenges when Sam Loyd offered $1,000 for solving the swapped 14–15 board — a state William Woolsey Johnson and William E. Story had already proved impossible by permutation parity. Half of all tile arrangements are solvable; the other half live forever in a disconnected orbit.",
+                    "Invented by postmaster Noyes Palmer Chapman in 1874 and popularized worldwide in 1880 as the 15-puzzle. When Sam Loyd offered $1,000 for solving the swapped 14–15 board, William Woolsey Johnson and William E. Story had already proved by permutation parity that half of all tile arrangements live forever in a disconnected orbit.",
                     classes: .class(TaquinTheme.tqLede)
                 )
             }
 
             SiteLedgerSection(id: "puzzle", title: "Puzzle") {
                 div(classes: .class(TaquinTheme.tqWorkspace)) {
-                    div(classes: .class(TaquinTheme.tqBoardCard)) {
-                        div(classes: .class(TaquinTheme.tqBoardHead)) {
-                            LiveToggle(
-                                when: TaquinSignals.isWonExpr,
-                                toggle: TaquinTheme.tqStatusWon,
-                                initial: false,
-                                id: "tq-status-pill",
-                                tag: "span",
-                                classes: [TaquinTheme.tqStatus]
-                            ) {
-                                LiveText(TaquinSignals.statusText, id: "tq-status-text")
+                    div(classes: .class(TaquinTheme.tqToolbar)) {
+                        LiveToggle(
+                            when: TaquinSignals.isWonExpr,
+                            toggle: TaquinTheme.tqStatusWon,
+                            initial: false,
+                            id: "tq-status-pill",
+                            tag: "span",
+                            classes: [TaquinTheme.tqStatus]
+                        ) {
+                            LiveText(TaquinSignals.statusText, id: "tq-status-text")
+                        }
+
+                        div(classes: .class(TaquinTheme.tqToolbarRight)) {
+                            div(classes: .class(TaquinTheme.tqHintToggle)) {
+                                input(
+                                    type: "checkbox",
+                                    id: "tq-toggle-hints",
+                                    classes: .class(TaquinTheme.tqHintCheck)
+                                )
+                                label(for: "tq-toggle-hints") {
+                                    "Highlight placed"
+                                }
                             }
+
                             div(classes: .class(TaquinTheme.tqStepper), .role(.group)) {
                                 button(
                                     id: "tq-size-dec",
@@ -155,7 +167,9 @@ struct TaquinHomePage: Page {
                             }
                             .ariaLabel("Grid size")
                         }
+                    }
 
+                    div(classes: .class(TaquinTheme.tqStage)) {
                         div(
                             id: "tq-board",
                             classes: .class(TaquinTheme.tqBoard),
@@ -164,56 +178,45 @@ struct TaquinHomePage: Page {
                         ) {}
                         .ariaLabel("Taquin sliding puzzle")
 
-                        div(classes: .class(TaquinTheme.tqControls)) {
-                            button(
-                                id: "tq-btn-new",
-                                classes: [ThemeClasses.button, ThemeClasses.buttonPrimary],
-                                .type("button")
-                            ) { "New Board" }
-                            button(id: "tq-btn-solve", classes: .class(ThemeClasses.button), .type("button")) {
-                                "Solve"
-                            }
-                            button(
-                                id: "tq-btn-step",
-                                classes: .class(ThemeClasses.button),
-                                .type("button"),
-                                .disabled
-                            ) { "Step" }
-                            button(
-                                id: "tq-btn-play",
-                                classes: .class(ThemeClasses.button),
-                                .type("button"),
-                                .disabled
-                            ) { "Play" }
-                            button(
-                                id: "tq-btn-reset",
-                                classes: .class(ThemeClasses.button),
-                                .type("button"),
-                                .disabled
-                            ) { "Reset" }
-                        }
-
-                        div(classes: .class(TaquinTheme.tqHintToggle)) {
-                            input(
-                                type: "checkbox",
-                                id: "tq-toggle-hints",
-                                classes: .class(TaquinTheme.tqHintCheck)
-                            )
-                            label(for: "tq-toggle-hints") {
-                                "Highlight placed tiles"
-                            }
-                        }
-
-                        p(classes: .class(TaquinTheme.tqTelemetry)) {
-                            LiveText(TaquinSignals.solveMeta, id: "tq-solve-meta")
+                        div(classes: .class(TaquinTheme.tqMetrics)) {
+                            metricCard(label: "Moves", signal: TaquinSignals.moves, id: "tq-val-moves")
+                            metricCard(label: "Manhattan", signal: TaquinSignals.manhattan, id: "tq-val-manhattan")
+                            metricCard(label: "Disorder", signal: TaquinSignals.disorder, id: "tq-val-disorder")
+                            metricCard(label: "Inversions", signal: TaquinSignals.inversions, id: "tq-val-inversions")
                         }
                     }
 
-                    div(classes: .class(TaquinTheme.tqMetrics)) {
-                        metricCard(label: "Moves", signal: TaquinSignals.moves, id: "tq-val-moves")
-                        metricCard(label: "Manhattan", signal: TaquinSignals.manhattan, id: "tq-val-manhattan")
-                        metricCard(label: "Disorder", signal: TaquinSignals.disorder, id: "tq-val-disorder")
-                        metricCard(label: "Inversions", signal: TaquinSignals.inversions, id: "tq-val-inversions")
+                    div(classes: .class(TaquinTheme.tqControls)) {
+                        button(
+                            id: "tq-btn-new",
+                            classes: [ThemeClasses.button, ThemeClasses.buttonPrimary],
+                            .type("button")
+                        ) { "New Board" }
+                        button(id: "tq-btn-solve", classes: .class(ThemeClasses.button), .type("button")) {
+                            "Solve"
+                        }
+                        button(
+                            id: "tq-btn-step",
+                            classes: .class(ThemeClasses.button),
+                            .type("button"),
+                            .disabled
+                        ) { "Step" }
+                        button(
+                            id: "tq-btn-play",
+                            classes: .class(ThemeClasses.button),
+                            .type("button"),
+                            .disabled
+                        ) { "Play" }
+                        button(
+                            id: "tq-btn-reset",
+                            classes: .class(ThemeClasses.button),
+                            .type("button"),
+                            .disabled
+                        ) { "Reset" }
+                    }
+
+                    p(classes: .class(TaquinTheme.tqTelemetry)) {
+                        LiveText(TaquinSignals.solveMeta, id: "tq-solve-meta")
                     }
                 }
             }
@@ -258,7 +261,7 @@ struct TaquinHomePage: Page {
 
                     div(id: "tq-table-body", classes: .class(TaquinTheme.tqTableBody)) {
                         span(
-                            "Click Solve (IDA*) to inspect every optimal step, or make a move to record your path.",
+                            "Press Solve to compute every step, or move a tile to record your path.",
                             classes: .class(TaquinTheme.tqEmptyNote)
                         )
                     }
@@ -267,12 +270,12 @@ struct TaquinHomePage: Page {
 
             SiteLedgerSection(id: "under-the-hood", title: "Under the Hood") {
                 p(
-                    "This edition runs 100% natively in WebAssembly compiled directly from al — with zero JavaScript generator or solver code. Boards from 3×3 to 10×10 are generated in a single O(N²) pass via Lemire’s unbiased multiply-high sampling and Johnson & Story’s O(1) parity bijection, solved optimally by IDA* on 3×3 and by Takahashi’s 24,964-state Walking Distance fused with axis-decomposed Linear Conflict on 4×4 (with an instant layer-by-layer + optimal-3×3 constructive solver for 5×5–10×10) inside one 30 KB module.",
+                    "This edition runs natively in a 30 KB WebAssembly module compiled directly from al, with zero JavaScript generation or solving logic. Every board from 3×3 to 10×10 is uniformly sampled in a single O(N²) pass and solved right in the browser.",
                     classes: .class(TaquinTheme.tqSpecProse)
                 )
                 div(classes: .class(TaquinTheme.tqSpecList)) {
-                    specRow("Language", "al (pure generic Taquin<W: BoardWidth> + WalkingDistance + ConstructiveSolver)")
-                    specRow("Binary", "30 KB standalone wasm32 (24,964-state WD table built in ~1.6 ms at boot)")
+                    specRow("Language", "al (generic Taquin<W: BoardWidth>, WalkingDistance, ConstructiveSolver)")
+                    specRow("Binary", "30 KB standalone wasm32 · 24,964-state WD table built in ~1.6 ms at boot")
                     specRow("Generation", "Lemire (2019) unbiased multiply-high + Johnson & Story (1879) O(1) parity bijection")
                     specRow("Solver", "Optimal IDA* (3×3) · Optimal WD+LC IDA* (4×4) · Layer + optimal 3×3 (5×5–10×10)")
                     specRow("Verification", "FormalSAT bit-precise proofs (bounds, shifts, overflow) + move-by-move check")

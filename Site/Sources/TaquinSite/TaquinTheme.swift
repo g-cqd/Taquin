@@ -1,8 +1,6 @@
 internal import Esperluette
 
-/// Swiss Ledger / Shelf styling for the pure-WASM `al` Taquin edition,
-/// extending `EsperluetteTheme.ThemeStyleSheet.base` (matching `gcqd.fr`,
-/// `aemi.studio`, and `Ampersand`).
+/// Scoped classes for the Taquin Swiss Ledger experience.
 @CSSTokens(
     "tq-brand",
     "tq-brand-tag",
@@ -12,8 +10,9 @@ internal import Esperluette
     "tq-eyebrow",
     "tq-lede",
     "tq-workspace",
-    "tq-board-card",
-    "tq-board-head",
+    "tq-toolbar",
+    "tq-toolbar-right",
+    "tq-stage",
     "tq-status",
     "tq-status-won",
     "tq-stepper",
@@ -24,12 +23,12 @@ internal import Esperluette
     "tq-board-dense",
     "tq-board-micro",
     "tq-hints-on",
-    "tq-hint-toggle",
-    "tq-hint-check",
     "tq-tile",
     "tq-tile-movable",
     "tq-tile-empty",
     "tq-tile-home",
+    "tq-hint-toggle",
+    "tq-hint-check",
     "tq-controls",
     "tq-metrics",
     "tq-metric",
@@ -92,6 +91,7 @@ enum TaquinTheme {
         tqEmptyNote.name
     ]
 
+    /// CSS variables read by dynamic rules or updated at runtime via JS.
     static let dynamicVariables: Set<String> = [
         "--tq-cols",
         "--tq-home-bg",
@@ -126,15 +126,15 @@ enum TaquinTheme {
                     gap(ThemeVars.space2)
                     fontFamily(ThemeVars.fontDisplay)
                     fontWeight(.semibold)
-                    letterSpacing((-0.02).em)
+                    letterSpacing(-0.02.em)
                     textDecoration(.none)
                     color(ThemeVars.fg)
                 }
                 Rule(tqBrandTag) {
                     fontFamily(ThemeVars.fontMono)
                     fontSize(0.72.rem)
-                    color(ThemeVars.muted)
                     fontWeight(.regular)
+                    color(ThemeVars.muted)
                 }
                 Rule(tqNav) {
                     display(.flex)
@@ -142,7 +142,6 @@ enum TaquinTheme {
                     gap(ThemeVars.space4)
                     margin(.inlineStart, .auto)
                 }
-                // Text-only masthead/footer link so Esperluette's signature squircle hover applies cleanly
                 Rule(tqNavLink) {
                     fontSize(0.84.rem)
                     fontWeight(.medium)
@@ -152,52 +151,59 @@ enum TaquinTheme {
                     Hover { color(ThemeVars.fg) }
                 }
                 Rule(tqHero) {
-                    padding(.blockStart, ThemeVars.space5)
+                    padding(.block, ThemeVars.space3)
                     padding(.blockEnd, ThemeVars.space5)
                     border(.blockEnd, 1.px, .solid, ThemeVars.rule)
                 }
                 Rule(tqEyebrow) {
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.75.rem)
+                    fontSize(0.72.rem)
                     letterSpacing(0.06.em)
                     textTransform(.uppercase)
                     color(ThemeVars.muted)
-                    margin(.blockEnd, ThemeVars.space2)
+                    margin(.blockEnd, 0.35.rem)
                 }
                 Rule(tqLede) {
-                    margin(.blockStart, ThemeVars.space3)
+                    margin(.blockStart, ThemeVars.space2)
                     maxWidth(42.rem)
                     color(ThemeVars.muted)
-                    fontSize(0.95.rem)
+                    fontSize(0.92.rem)
+                    lineHeight(1.55)
                 }
+
+                // Open, unboxed Swiss Ledger puzzle workspace
                 Rule(tqWorkspace) {
                     display(.grid)
-                    gap(ThemeVars.space4)
+                    gap(ThemeVars.space3)
                 }
-                Rule(tqBoardCard) {
-                    display(.grid)
-                    gap(ThemeVars.space4)
-                    padding(ThemeVars.space5)
-                    background(ThemeVars.surface)
-                    border(1.px, .solid, ThemeVars.rule)
-                    borderRadius(16.px)
-                }
-                Rule(tqBoardHead) {
+                Rule(tqToolbar) {
                     display(.flex)
                     alignItems(.center)
                     justifyContent(.spaceBetween)
                     gap(ThemeVars.space3)
                     flexWrap(.wrap)
                 }
+                Rule(tqToolbarRight) {
+                    display(.inlineFlex)
+                    alignItems(.center)
+                    gap(ThemeVars.space3)
+                    flexWrap(.wrap)
+                }
+                Rule(tqStage) {
+                    display(.grid)
+                    custom("grid-template-columns", "minmax(0, 1fr) 7.5rem")
+                    gap(ThemeVars.space4)
+                    alignItems(.start)
+                }
                 Rule(tqStatus) {
                     display(.inlineFlex)
                     alignItems(.center)
                     gap(0.4.rem)
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.75.rem)
+                    fontSize(0.74.rem)
                     color(ThemeVars.muted)
-                    padding(.block, 0.28.rem)
-                    padding(.inline, 0.7.rem)
+                    padding(.block, 0.24.rem)
+                    padding(.inline, 0.65.rem)
                     border(1.px, .solid, ThemeVars.rule)
                     borderRadius(999.px)
                     background(ThemeVars.surface2)
@@ -212,7 +218,7 @@ enum TaquinTheme {
                     display(.inlineFlex)
                     alignItems(.center)
                     gap(2.px)
-                    padding(3.px)
+                    padding(2.px)
                     background(ThemeVars.surface2)
                     border(1.px, .solid, ThemeVars.rule)
                     borderRadius(999.px)
@@ -222,14 +228,14 @@ enum TaquinTheme {
                     display(.inlineFlex)
                     alignItems(.center)
                     justifyContent(.center)
-                    width(28.px)
-                    height(28.px)
+                    width(26.px)
+                    height(26.px)
                     border(0.px, .none, .transparent)
                     borderRadius(999.px)
                     background(ThemeVars.surface)
                     color(ThemeVars.fg)
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.95.rem)
+                    fontSize(0.92.rem)
                     fontWeight(.semibold)
                     cursor(.pointer)
                     transition("background-color", 120.ms, .ease)
@@ -240,27 +246,26 @@ enum TaquinTheme {
                     opacity(0.35)
                 }
                 Rule(tqStepperVal) {
-                    minWidth(3.4.rem)
+                    minWidth(3.1.rem)
                     textAlign(.center)
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.78.rem)
+                    fontSize(0.76.rem)
                     fontWeight(.semibold)
                     color(ThemeVars.fg)
                     fontVariantNumeric(.tabularNums)
                 }
-                // Dynamic N×N board tray (`--tq-cols` set by JS for 3..10)
+                // Direct N×N board tray on the page background (no redundant outer card)
                 Rule(tqBoard) {
                     display(.grid)
                     custom("grid-template-columns", "repeat(var(--tq-cols, 3), minmax(0, 1fr))")
                     gap(10.px)
-                    padding(12.px)
+                    padding(10.px)
                     width(100.pct)
-                    maxWidth(380.px)
+                    maxWidth(440.px)
                     custom("aspect-ratio", "1 / 1")
-                    margin(.inline, .auto)
                     background(Vars.trayBg)
                     border(1.px, .solid, ThemeVars.rule)
-                    borderRadius(16.px)
+                    borderRadius(14.px)
                     custom("box-shadow", "inset 0 2px 6px rgba(0,0,0,0.06)")
                     custom("touch-action", "none")
                     custom("overscroll-behavior", "contain")
@@ -269,18 +274,15 @@ enum TaquinTheme {
                 }
                 Rule(tqBoardCompact) {
                     gap(7.px)
-                    padding(10.px)
-                    maxWidth(420.px)
+                    padding(9.px)
                 }
                 Rule(tqBoardDense) {
                     gap(5.px)
-                    padding(8.px)
-                    maxWidth(440.px)
+                    padding(7.px)
                 }
                 Rule(tqBoardMicro) {
-                    gap(4.px)
-                    padding(7.px)
-                    maxWidth(460.px)
+                    gap(3.px)
+                    padding(6.px)
                 }
                 // High-contrast solid filled tiles with large bold numerals
                 Rule(tqTile) {
@@ -291,9 +293,9 @@ enum TaquinTheme {
                     background(ThemeVars.fg)
                     color(ThemeVars.bg)
                     border(1.px, .solid, ThemeVars.fg)
-                    borderRadius(12.px)
+                    borderRadius(10.px)
                     fontFamily(ThemeVars.fontDisplay)
-                    fontSize(2.55.rem)
+                    fontSize(2.65.rem)
                     fontWeight(.bold)
                     custom("line-height", "1")
                     fontVariantNumeric(.tabularNums)
@@ -302,16 +304,16 @@ enum TaquinTheme {
                     transition("transform", 120.ms, .ease)
                 }
                 Rule(.class(tqBoardCompact) >> .class(tqTile)) {
-                    fontSize(1.85.rem)
-                    borderRadius(9.px)
+                    fontSize(1.9.rem)
+                    borderRadius(8.px)
                 }
                 Rule(.class(tqBoardDense) >> .class(tqTile)) {
                     fontSize(1.25.rem)
-                    borderRadius(7.px)
+                    borderRadius(6.px)
                 }
                 Rule(.class(tqBoardMicro) >> .class(tqTile)) {
                     fontSize(0.92.rem)
-                    borderRadius(6.px)
+                    borderRadius(5.px)
                 }
                 Rule(tqTileMovable) {
                     cursor(.pointer)
@@ -332,18 +334,18 @@ enum TaquinTheme {
                 Rule(tqHintToggle) {
                     display(.inlineFlex)
                     alignItems(.center)
-                    gap(0.45.rem)
-                    justifyContent(.center)
+                    gap(0.4.rem)
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.75.rem)
+                    fontSize(0.73.rem)
                     color(ThemeVars.muted)
                     cursor(.pointer)
                     custom("user-select", "none")
                     Hover { color(ThemeVars.fg) }
                 }
                 Rule(tqHintCheck) {
-                    width(14.px)
-                    height(14.px)
+                    width(13.px)
+                    height(13.px)
+                    margin(0.px)
                     cursor(.pointer)
                     custom("accent-color", "var(--fg)")
                 }
@@ -358,55 +360,57 @@ enum TaquinTheme {
                 Rule(tqControls) {
                     display(.flex)
                     flexWrap(.wrap)
-                    gap(ThemeVars.space2)
-                    justifyContent(.center)
+                    gap(0.45.rem)
+                    justifyContent(.start)
                 }
+                // Flush hairline Swiss Ledger metrics rail beside the board
                 Rule(tqMetrics) {
                     display(.grid)
-                    custom("grid-template-columns", "repeat(4, minmax(0, 1fr))")
-                    gap(ThemeVars.space2)
+                    gap(0.px)
+                    border(.blockStart, 1.px, .solid, ThemeVars.rule)
                 }
                 Rule(tqMetric) {
                     display(.grid)
-                    gap(0.2.rem)
-                    padding(ThemeVars.space3)
-                    background(ThemeVars.surface)
-                    border(1.px, .solid, ThemeVars.rule)
-                    borderRadius(10.px)
+                    gap(0.15.rem)
+                    padding(.block, 0.55.rem)
+                    border(.blockEnd, 1.px, .solid, ThemeVars.rule)
                 }
                 Rule(tqMetricLabel) {
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.7.rem)
+                    fontSize(0.66.rem)
+                    letterSpacing(0.06.em)
                     textTransform(.uppercase)
-                    letterSpacing(0.05.em)
                     color(ThemeVars.muted)
                 }
                 Rule(tqMetricValue) {
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(1.3.rem)
+                    fontSize(1.35.rem)
                     fontWeight(.semibold)
+                    lineHeight(1.15)
                     fontVariantNumeric(.tabularNums)
                 }
                 Rule(tqTelemetry) {
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.78.rem)
+                    fontSize(0.76.rem)
                     color(ThemeVars.muted)
+                    textAlign(.left)
+                    lineHeight(1.45)
                     fontVariantNumeric(.tabularNums)
-                    textAlign(.center)
                 }
-                // Clean full-width Swiss Ledger step table (zero cluttered nested cards!)
+
+                // Crisp Swiss Ledger step table
                 Rule(tqLedgerCard) {
-                    background(ThemeVars.surface)
                     border(1.px, .solid, ThemeVars.rule)
-                    borderRadius(14.px)
+                    borderRadius(12.px)
+                    background(ThemeVars.surface)
                     overflow(.hidden)
                 }
                 Rule(tqTabs) {
                     display(.flex)
                     alignItems(.center)
                     gap(ThemeVars.space2)
-                    padding(.block, 0.55.rem)
-                    padding(.inline, ThemeVars.space4)
+                    padding(.block, 0.45.rem)
+                    padding(.inline, ThemeVars.space3)
                     border(.blockEnd, 1.px, .solid, ThemeVars.rule)
                     background(ThemeVars.bg)
                 }
@@ -414,15 +418,15 @@ enum TaquinTheme {
                     custom("appearance", "none")
                     display(.inlineFlex)
                     alignItems(.center)
-                    gap(0.45.rem)
-                    padding(.block, 0.35.rem)
-                    padding(.inline, 0.75.rem)
+                    gap(0.4.rem)
+                    padding(.block, 0.32.rem)
+                    padding(.inline, 0.7.rem)
                     border(0.px, .none, .transparent)
-                    borderRadius(8.px)
+                    borderRadius(7.px)
                     background(.transparent)
                     color(ThemeVars.muted)
                     fontFamily(ThemeVars.fontSans)
-                    fontSize(0.84.rem)
+                    fontSize(0.82.rem)
                     fontWeight(.medium)
                     cursor(.pointer)
                     transition("background-color", 120.ms, .ease)
@@ -446,20 +450,20 @@ enum TaquinTheme {
                 }
                 Rule(tqTableHead) {
                     display(.grid)
-                    custom("grid-template-columns", "3rem 1fr 5.5rem 5.5rem 5.5rem")
+                    custom("grid-template-columns", "2.8rem 1fr 5.2rem 4.8rem 5.4rem")
                     alignItems(.center)
-                    padding(.block, 0.5.rem)
-                    padding(.inline, ThemeVars.space4)
+                    padding(.block, 0.45.rem)
+                    padding(.inline, ThemeVars.space3)
                     border(.blockEnd, 1.px, .solid, ThemeVars.rule)
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.68.rem)
+                    fontSize(0.66.rem)
                     textTransform(.uppercase)
                     letterSpacing(0.06.em)
                     color(ThemeVars.muted)
                 }
                 Rule(tqTableBody) {
                     position(.relative)
-                    maxHeight(340.px)
+                    maxHeight(320.px)
                     overflow(.y, .auto)
                     custom("overscroll-behavior", "contain")
                 }
@@ -467,22 +471,20 @@ enum TaquinTheme {
                     custom("appearance", "none")
                     width(100.pct)
                     display(.grid)
-                    custom("grid-template-columns", "3rem 1fr 5.5rem 5.5rem 5.5rem")
+                    custom("grid-template-columns", "2.8rem 1fr 5.2rem 4.8rem 5.4rem")
                     alignItems(.center)
-                    padding(.block, 0.55.rem)
-                    padding(.inline, ThemeVars.space4)
+                    padding(.block, 0.5.rem)
+                    padding(.inline, ThemeVars.space3)
                     border(0.px, .none, .transparent)
                     border(.blockEnd, 1.px, .solid, ThemeVars.rule)
                     background(.transparent)
                     color(ThemeVars.fg)
                     textAlign(.left)
                     fontFamily(ThemeVars.fontSans)
-                    fontSize(0.86.rem)
+                    fontSize(0.84.rem)
                     cursor(.pointer)
                     transition("background-color", 100.ms, .ease)
-                    Hover {
-                        background(ThemeVars.surface2)
-                    }
+                    Hover { background(ThemeVars.surface2) }
                 }
                 Rule(tqRowActive) {
                     background(ThemeVars.surface2)
@@ -497,7 +499,7 @@ enum TaquinTheme {
                 }
                 Rule(tqColIdx) {
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.76.rem)
+                    fontSize(0.74.rem)
                     color(ThemeVars.muted)
                     fontVariantNumeric(.tabularNums)
                 }
@@ -515,7 +517,7 @@ enum TaquinTheme {
                 }
                 Rule(tqColNum) {
                     fontFamily(ThemeVars.fontMono)
-                    fontSize(0.8.rem)
+                    fontSize(0.78.rem)
                     textAlign(.right)
                     color(ThemeVars.muted)
                     fontVariantNumeric(.tabularNums)
@@ -527,12 +529,13 @@ enum TaquinTheme {
                 Rule(tqEmptyNote) {
                     display(.block)
                     color(ThemeVars.muted)
-                    fontSize(0.85.rem)
-                    padding(ThemeVars.space4)
+                    fontSize(0.84.rem)
+                    padding(ThemeVars.space3)
                 }
                 Rule(tqSpecProse) {
                     color(ThemeVars.muted)
                     fontSize(0.88.rem)
+                    lineHeight(1.55)
                     margin(.blockEnd, ThemeVars.space4)
                     maxWidth(42.rem)
                 }
@@ -588,17 +591,29 @@ enum TaquinTheme {
                 }
             }
             Layer(.touch) {
-                Media(.maxWidth(34.rem)) {
+                Media(.maxWidth(36.rem)) {
+                    Rule(tqStage) {
+                        custom("grid-template-columns", "1fr")
+                        gap(ThemeVars.space3)
+                    }
+                    Rule(tqBoard) {
+                        maxWidth(100.pct)
+                    }
                     Rule(tqMetrics) {
-                        custom("grid-template-columns", "repeat(2, minmax(0, 1fr))")
+                        custom("grid-template-columns", "repeat(4, minmax(0, 1fr))")
+                        gap(ThemeVars.space2)
+                        border(.blockEnd, 1.px, .solid, ThemeVars.rule)
+                    }
+                    Rule(tqMetric) {
+                        border(.blockEnd, 0.px, .none, .transparent)
                     }
                     Rule(tqTableHead) {
-                        custom("grid-template-columns", "2.3rem 1fr 3.2rem 3.2rem 3.2rem")
-                        padding(.inline, ThemeVars.space3)
+                        custom("grid-template-columns", "2.2rem 1fr 3.2rem 3.2rem 3.2rem")
+                        padding(.inline, ThemeVars.space2)
                     }
                     Rule(tqRow) {
-                        custom("grid-template-columns", "2.3rem 1fr 3.2rem 3.2rem 3.2rem")
-                        padding(.inline, ThemeVars.space3)
+                        custom("grid-template-columns", "2.2rem 1fr 3.2rem 3.2rem 3.2rem")
+                        padding(.inline, ThemeVars.space2)
                     }
                     Rule(tqTile) {
                         fontSize(2.05.rem)

@@ -1,61 +1,133 @@
-// Tree-shaken Ampersand reactive signal runtime (zero innerHTML, zero dependencies)
-let activeEffect = null;
-function createSignal(initial) {
-  let value = initial;
-  const subs = new Set();
-  return [
-    () => { if (activeEffect) subs.add(activeEffect); return value; },
-    (next) => {
-      if (Object.is(value, next)) return;
-      value = next;
-      for (const fn of [...subs]) fn();
+const CLEAN=0,CHECK=1,DIRTY=2;
+let activeObserver=null,batchDepth=0;
+const pendingEffects=new Set();
+function trackDep(dep){
+  if(!activeObserver)return;
+  if(!activeObserver.deps.has(dep)){activeObserver.deps.add(dep);dep.subs.add(activeObserver);}
+}
+function clearDeps(obs){for(const d of obs.deps)d.subs.delete(obs);obs.deps.clear();}
+function markSub(sub,state){
+  if(sub.state>=state)return;
+  sub.state=state;
+  if(sub.isEffect){pendingEffects.add(sub);return;}
+  for(const next of sub.subs)markSub(next,CHECK);
+}
+function flushEffects(){
+  if(batchDepth>0)return;
+  while(pendingEffects.size>0){
+    const q=Array.from(pendingEffects);pendingEffects.clear();
+    for(const eff of q){if(!eff.disposed&&shouldUpdate(eff))runEffect(eff);}
+  }
+}
+function shouldUpdate(node){
+  if(node.state===CLEAN)return false;
+  if(node.state===DIRTY)return true;
+  for(const dep of node.deps){
+    if(dep.isComputed){
+      const prevVer=dep.version;
+      updateComputed(dep);
+      if(dep.version!==prevVer)return true;
     }
-  ];
+  }
+  node.state=CLEAN;
+  return false;
 }
-function createEffect(fn) {
-  const run = () => {
-    const prev = activeEffect;
-    activeEffect = run;
-    try { fn(); } finally { activeEffect = prev; }
+function updateComputed(node){
+  if(!shouldUpdate(node))return;
+  const prevObs=activeObserver;
+  clearDeps(node);
+  activeObserver=node;
+  let next;
+  try{next=node.fn();}finally{activeObserver=prevObs;}
+  node.state=CLEAN;
+  if(!Object.is(next,node.value)){
+    node.value=next;
+    node.version++;
+    for(const sub of node.subs)markSub(sub,DIRTY);
+  }
+}
+function runEffect(eff){
+  if(eff.disposed)return;
+  const prevObs=activeObserver;
+  clearDeps(eff);
+  activeObserver=eff;
+  try{eff.fn();}finally{activeObserver=prevObs;eff.state=CLEAN;}
+}
+export function signal(initial){
+  const node={value:initial,subs:new Set(),version:0,isComputed:false};
+  const read=()=>{trackDep(node);return node.value;};
+  read.set=(next)=>{
+    const val=typeof next==="function"?next(node.value):next;
+    if(Object.is(val,node.value))return;
+    node.value=val;node.version++;
+    for(const sub of node.subs)markSub(sub,DIRTY);
+    flushEffects();
   };
-  run();
+  read.peek=()=>node.value;
+  return read;
 }
-function bindText(id, getter) {
-  const el = document.getElementById(id);
-  if (el) createEffect(() => { el.textContent = String(getter()); });
+export function computed(fn){
+  const node={fn,value:undefined,deps:new Set(),subs:new Set(),state:DIRTY,version:0,isComputed:true};
+  const read=()=>{updateComputed(node);trackDep(node);return node.value;};
+  read.peek=()=>{updateComputed(node);return node.value;};
+  return read;
 }
-function bindClass(id, className, pred) {
-  const el = document.getElementById(id);
-  if (el) createEffect(() => { el.classList.toggle(className, Boolean(pred())); });
+export function effect(fn){
+  const eff={fn,deps:new Set(),state:DIRTY,isEffect:true,disposed:false};
+  runEffect(eff);
+  return()=>{eff.disposed=true;clearDeps(eff);pendingEffects.delete(eff);};
+}
+export function batch(fn){
+  batchDepth++;
+  try{fn();}finally{batchDepth--;if(batchDepth===0)flushEffects();}
+}
+export function createRuntime(ctx={}){
+  const signals=new Map(),bindings=[],disposers=[],delegated=[];
+  function defSignal(id,init){if(!signals.has(id))signals.set(id,signal(init));return signals.get(id);}
+  function defDerived(id,fn){const c=computed(fn);signals.set(id,c);return c;}
+  function get(id){const s=signals.get(id);return s?s():undefined;}
+  function set(id,v){const s=signals.get(id);if(s&&s.set)s.set(v);else defSignal(id,v);}
+  function bindText(id,fn){bindings.push({kind:"text",id,fn});}
+  function bindAttr(id,name,fn){bindings.push({kind:"attr",id,name,fn});}
+  function bindClass(id,cls,fn){bindings.push({kind:"class",id,cls,fn});}
+  function start(root=document){
+    for(const b of bindings){const els=root.querySelectorAll(`[data-es-b="${CSS.escape(b.id)}"]`);if(!els.length)continue;disposers.push(effect(()=>{const val=b.fn();for(const el of els){if(b.kind==="text"){const t=val==null?"":String(val);if(el.textContent!==t)el.textContent=t;}else if(b.kind==="attr"){if(val==null||val===false)el.removeAttribute(b.name);else el.setAttribute(b.name,val===true?"":String(val));}else if(b.kind==="class"){el.classList.toggle(b.cls,Boolean(val));}}}));}
+  }
+  function destroy(){for(const d of disposers)d();disposers.length=0;for(const[r,e,f]of delegated)r.removeEventListener(e,f);delegated.length=0;}
+  return{defSignal,defDerived,get,set,batch,bindText,bindAttr,bindClass,start,destroy,dispatchMutation:(k,p)=>ctx.dispatchMutation?.(k,p),postWorker:(t,p)=>ctx.postWorker?.(t,p)};
+}
+export function boot(ctx = {}) {
+  const rt = createRuntime(ctx);
+  rt.defSignal("moves", 0);
+  rt.defSignal("manhattan", 0);
+  rt.defSignal("disorder", 1);
+  rt.defSignal("inversions", 0);
+  rt.defSignal("statusText", "Loading al WASM…");
+  rt.defSignal("solveMeta", "Initializing verified WebAssembly engine…");
+  rt.defSignal("historyCount", "0 moves");
+  rt.defSignal("solutionCount", "Not computed");
+  rt.defDerived("wonFlag", () => (rt.get("disorder") <= 0));
+  rt.bindText("tq-val-moves", () => rt.get("moves"));
+  rt.bindText("tq-val-manhattan", () => rt.get("manhattan"));
+  rt.bindText("tq-val-disorder", () => rt.get("disorder"));
+  rt.bindText("tq-val-inversions", () => rt.get("inversions"));
+  rt.bindText("tq-status-text", () => rt.get("statusText"));
+  rt.bindText("tq-solve-meta", () => rt.get("solveMeta"));
+  rt.bindText("tq-history-count", () => rt.get("historyCount"));
+  rt.bindText("tq-solution-count", () => rt.get("solutionCount"));
+  rt.bindClass("tq-status-pill", "tq-status-won", () => Boolean(rt.get("wonFlag")));
+  rt.start();
+  return rt;
 }
 
-// Pure-WASM `al` memory layout (--stack-first --initial-memory=131072):
-//   [0 .. 65536)      : 64 KiB WASM call stack
-//   [65536 .. 65664)  : path_out (128 bytes)
-//   [65664 .. 65680)  : stats (2 x u64: expanded nodes, depth)
-//   [65680 .. 65688)  : out_board (1 x u64)
 const PATH_OFFSET = 65536;
 const PATH_LEN = 128;
 const STATS_OFFSET = 65664;
 const OUT_OFFSET = 65680;
 const DIRS = ["R", "L", "D", "U"];
-const ARROWS = { R: "→", L: "←", D: "↓", U: "↑" };
+const DIR_LABELS = { R: "→ Right", L: "← Left", D: "↓ Down", U: "↑ Up" };
 
-const [movesSig, setMoves] = createSignal(0);
-const [manhattanSig, setManhattan] = createSignal(0);
-const [disorderSig, setDisorder] = createSignal(0);
-const [inversionsSig, setInversions] = createSignal(0);
-const [isWonSig, setIsWon] = createSignal(false);
-const [statusSig, setStatus] = createSignal("Loading al WASM…");
-const [solveMetaSig, setSolveMeta] = createSignal("Initializing verified WebAssembly engine…");
-
-bindText("tq-val-moves", movesSig);
-bindText("tq-val-manhattan", manhattanSig);
-bindText("tq-val-disorder", disorderSig);
-bindText("tq-val-inversions", inversionsSig);
-bindText("tq-status-text", statusSig);
-bindText("tq-solve-meta", solveMetaSig);
-bindClass("tq-status-pill", "tq-status-won", isWonSig);
+const rt = boot();
 
 const boardEl = document.getElementById("tq-board");
 const solutionListEl = document.getElementById("tq-solution-list");
@@ -73,8 +145,9 @@ let width = 3;
 let initialBoard = 0n;
 let board = 0n;
 let movesCount = 0;
-let history = [];
-let solution = [];
+let historySteps = [];   // [{ label, board, md, dis, inv }]
+let solutionMoves = [];  // ["R", "D", ...]
+let solutionSteps = [];  // [{ label, board, md, dis, inv }] starting at index 0 (solve origin)
 let solutionIdx = 0;
 let playTimer = null;
 
@@ -123,6 +196,13 @@ function countDisorder(b, w) {
   return d;
 }
 
+function measureBoard(b, w) {
+  const md = w === 3 ? wasm.Taquin__Width3__manhattan(b) : wasm.Taquin__Width4__manhattan(b);
+  const inv = w === 3 ? wasm.Taquin__Width3__inversions(b) : wasm.Taquin__Width4__inversions(b);
+  const dis = countDisorder(b, w);
+  return { md, dis, inv };
+}
+
 function stopPlayback() {
   if (playTimer !== null) {
     clearInterval(playTimer);
@@ -133,18 +213,17 @@ function stopPlayback() {
 
 function updateMetrics() {
   if (!wasm) return;
-  const md = width === 3 ? wasm.Taquin__Width3__manhattan(board) : wasm.Taquin__Width4__manhattan(board);
-  const inv = width === 3 ? wasm.Taquin__Width3__inversions(board) : wasm.Taquin__Width4__inversions(board);
-  const dis = countDisorder(board, width);
+  const { md, dis, inv } = measureBoard(board, width);
   const won = dis === 0;
-  setMoves(movesCount);
-  setManhattan(md);
-  setDisorder(dis);
-  setInversions(inv);
-  setIsWon(won);
-  setStatus(won ? `Solved in ${movesCount} moves` : `al WASM · ${width}×${width}`);
-  btnStep.disabled = solution.length === 0 || solutionIdx >= solution.length || won;
-  btnPlay.disabled = solution.length === 0 || solutionIdx >= solution.length || won;
+  rt.set("moves", movesCount);
+  rt.set("manhattan", md);
+  rt.set("disorder", dis);
+  rt.set("inversions", inv);
+  rt.set("historyCount", `${Math.max(0, historySteps.length - 1)} moves`);
+  rt.set("solutionCount", solutionMoves.length > 0 ? `${solutionIdx}/${solutionMoves.length} steps` : "Not computed");
+  rt.set("statusText", won ? `Solved in ${movesCount} moves` : `al WASM · ${width}×${width}`);
+  btnStep.disabled = solutionMoves.length === 0 || solutionIdx >= solutionMoves.length || won;
+  btnPlay.disabled = solutionMoves.length === 0 || solutionIdx >= solutionMoves.length || won;
   btnReset.disabled = movesCount === 0;
 }
 
@@ -182,24 +261,84 @@ function renderBoard() {
   boardEl.replaceChildren(frag);
 }
 
-function renderChips(container, items, activeIdx, emptyMsg) {
-  if (items.length === 0) {
-    const span = document.createElement("span");
-    span.className = "tq-empty-note";
-    span.textContent = emptyMsg;
-    container.replaceChildren(span);
+function makeBadge(prefix, value) {
+  const el = document.createElement("span");
+  el.className = "tq-badge";
+  if (value === 0) el.classList.add("tq-badge-zero");
+  el.textContent = `${prefix} ${value}`;
+  return el;
+}
+
+function renderTimeline(container, steps, activeIdx, clickable, emptyMsg) {
+  if (steps.length === 0) {
+    const p = document.createElement("span");
+    p.className = "tq-empty-note";
+    p.textContent = emptyMsg;
+    container.replaceChildren(p);
     return;
   }
   const frag = document.createDocumentFragment();
-  for (let i = 0; i < items.length; i++) {
-    const chip = document.createElement("span");
-    chip.className = "tq-chip";
-    if (activeIdx >= 0 && i < activeIdx) chip.classList.add("tq-chip-done");
-    else if (activeIdx >= 0 && i === activeIdx) chip.classList.add("tq-chip-active");
-    chip.textContent = `${i + 1} ${ARROWS[items[i]] || items[i]}`;
-    frag.appendChild(chip);
+  let activeRow = null;
+  for (let i = 0; i < steps.length; i++) {
+    const st = steps[i];
+    const row = document.createElement(clickable ? "button" : "div");
+    if (clickable) {
+      row.type = "button";
+      row.dataset.step = String(i);
+      row.className = "tq-step tq-step-clickable";
+    } else {
+      row.className = "tq-step";
+    }
+    if (i === activeIdx) {
+      row.classList.add("tq-step-active");
+      activeRow = row;
+    } else if (activeIdx >= 0 && i < activeIdx) {
+      row.classList.add("tq-step-done");
+    }
+    if (st.dis === 0) {
+      row.classList.add("tq-step-goal");
+    }
+
+    const idxEl = document.createElement("span");
+    idxEl.className = "tq-step-idx";
+    idxEl.textContent = String(i);
+
+    const dirEl = document.createElement("span");
+    dirEl.className = "tq-step-dir";
+    dirEl.textContent = st.label;
+
+    const badges = document.createElement("span");
+    badges.className = "tq-step-badges";
+    badges.appendChild(makeBadge("M", st.md));
+    badges.appendChild(makeBadge("D", st.dis));
+    badges.appendChild(makeBadge("I", st.inv));
+
+    row.appendChild(idxEl);
+    row.appendChild(dirEl);
+    row.appendChild(badges);
+    frag.appendChild(row);
   }
   container.replaceChildren(frag);
+  if (activeRow && typeof activeRow.scrollIntoView === "function") {
+    activeRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }
+}
+
+function renderAllTimelines() {
+  renderTimeline(
+    historyListEl,
+    historySteps,
+    historySteps.length - 1,
+    true,
+    "No moves yet."
+  );
+  renderTimeline(
+    solutionListEl,
+    solutionSteps,
+    solutionIdx,
+    true,
+    "Click Solve (IDA*) to compute every optimal step with live M / D / I metrics."
+  );
 }
 
 function applyMove(dir, fromPlayback = false) {
@@ -208,20 +347,21 @@ function applyMove(dir, fromPlayback = false) {
   if (next < 0) return false;
   board = slideBlank(board, blank, next);
   movesCount++;
-  history.push(dir);
+  const m = measureBoard(board, width);
+  historySteps.push({ label: DIR_LABELS[dir] || dir, board, ...m });
   if (fromPlayback) {
     solutionIdx++;
   } else {
-    solution = [];
+    solutionMoves = [];
+    solutionSteps = [];
     solutionIdx = 0;
     stopPlayback();
-    setSolveMeta("Click Solve to compute the optimal path in al WebAssembly.");
+    rt.set("solveMeta", "Click Solve (IDA*) to compute the optimal path in al WebAssembly.");
   }
   renderBoard();
   updateMetrics();
-  renderChips(historyListEl, history, -1, "No moves yet. Use arrow keys, swipe, or click a tile.");
-  renderChips(solutionListEl, solution, solutionIdx, "Click Solve to run optimal IDA* in al WebAssembly.");
-  if (countDisorder(board, width) === 0) stopPlayback();
+  renderAllTimelines();
+  if (m.dis === 0) stopPlayback();
   return true;
 }
 
@@ -236,7 +376,6 @@ function generateNew(targetWidth = width) {
     wasm.generate_3x3(randomSeed64(), OUT_OFFSET, 1n);
     initialBoard = outU64[0];
   } else {
-    // Generate a 32-move non-backtracking scramble so interactive 4x4 IDA* solving stays instant (< 15 ms)
     let b = 0x0fedcba987654321n;
     let blank = 15;
     let lastDir = -1;
@@ -259,14 +398,14 @@ function generateNew(targetWidth = width) {
   const genUs = Math.max(1, Math.round((performance.now() - t0) * 1000));
   board = initialBoard;
   movesCount = 0;
-  history = [];
-  solution = [];
+  historySteps = [{ label: "Start", board, ...measureBoard(board, width) }];
+  solutionMoves = [];
+  solutionSteps = [];
   solutionIdx = 0;
-  setSolveMeta(`Generated verified solvable ${width}×${width} board in ${genUs} µs via al WASM.`);
+  rt.set("solveMeta", `Generated verified solvable ${width}×${width} board in ${genUs} µs via al WASM.`);
   renderBoard();
   updateMetrics();
-  renderChips(historyListEl, history, -1, "No moves yet. Use arrow keys, swipe, or click a tile.");
-  renderChips(solutionListEl, solution, -1, "Click Solve to run optimal IDA* in al WebAssembly.");
+  renderAllTimelines();
 }
 
 function solveCurrent() {
@@ -286,18 +425,35 @@ function solveCurrent() {
       ? wasm.taquin3_verify(board, PATH_OFFSET, BigInt(PATH_LEN), BigInt(count))
       : wasm.taquin4_verify(board, PATH_OFFSET, BigInt(PATH_LEN), BigInt(count));
   if (!verified || count > PATH_LEN) {
-    setSolveMeta("Solver exceeded path buffer.");
+    rt.set("solveMeta", "Solver exceeded path buffer.");
     return;
   }
   const pathU8 = new Uint8Array(wasm.memory.buffer, PATH_OFFSET, count);
-  solution = Array.from(pathU8, (d) => DIRS[d]);
+  solutionMoves = Array.from(pathU8, (d) => DIRS[d]);
   solutionIdx = 0;
+
+  // Precompute every step's exact WASM Manhattan / Disorder / Inversions so the timeline shows real progress!
+  let sim = board;
+  solutionSteps = [{ label: "Current", board: sim, ...measureBoard(sim, width) }];
+  for (let i = 0; i < solutionMoves.length; i++) {
+    const d = solutionMoves[i];
+    const blk = findBlank(sim, width);
+    const nxt = stepBlank(blk, d, width);
+    sim = slideBlank(sim, blk, nxt);
+    solutionSteps.push({
+      label: i === solutionMoves.length - 1 ? `${DIR_LABELS[d]} · Goal` : DIR_LABELS[d],
+      board: sim,
+      ...measureBoard(sim, width)
+    });
+  }
+
   const nodes = Number(statsU64[0]).toLocaleString();
-  setSolveMeta(`Optimal ${count} moves · ${nodes} nodes · ${dt.toFixed(2)} ms · WASM verified`);
+  rt.set("solveMeta", `Optimal ${count} moves · ${nodes} nodes · ${dt.toFixed(2)} ms · WASM verified`);
   updateMetrics();
-  renderChips(solutionListEl, solution, solutionIdx, "Already solved.");
+  renderAllTimelines();
 }
 
+// Click tile to slide into adjacent blank
 boardEl.addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-idx]");
   if (!btn || !wasm) return;
@@ -309,6 +465,44 @@ boardEl.addEventListener("click", (e) => {
   else if (dx === 1 && dy === 0) applyMove("L");
   else if (dx === 0 && dy === -1) applyMove("D");
   else if (dx === 0 && dy === 1) applyMove("U");
+});
+
+// Click any step in Optimal Path to jump straight to that step!
+solutionListEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-step]");
+  if (!btn || !wasm) return;
+  const target = Number(btn.dataset.step);
+  if (Number.isNaN(target) || target < 0 || target >= solutionSteps.length) return;
+  stopPlayback();
+  solutionIdx = target;
+  board = solutionSteps[target].board;
+  movesCount = target;
+  historySteps = solutionSteps.slice(0, target + 1).map((st, idx) => ({
+    ...st,
+    label: idx === 0 ? "Start" : st.label.replace(" · Goal", "")
+  }));
+  renderBoard();
+  updateMetrics();
+  renderAllTimelines();
+});
+
+// Click any step in Your Moves to rewind cleanly to that state!
+historyListEl.addEventListener("click", (e) => {
+  const btn = e.target.closest("button[data-step]");
+  if (!btn || !wasm) return;
+  const target = Number(btn.dataset.step);
+  if (Number.isNaN(target) || target < 0 || target >= historySteps.length) return;
+  stopPlayback();
+  board = historySteps[target].board;
+  historySteps = historySteps.slice(0, target + 1);
+  movesCount = target;
+  solutionMoves = [];
+  solutionSteps = [];
+  solutionIdx = 0;
+  rt.set("solveMeta", target === 0 ? "Rewound to start." : `Rewound to move ${target}.`);
+  renderBoard();
+  updateMetrics();
+  renderAllTimelines();
 });
 
 // Touch / swipe on board (zero page scrolling via { passive: false } + CSS touch-action: none)
@@ -361,35 +555,35 @@ btnW3.addEventListener("click", () => { if (width !== 3) generateNew(3); });
 btnW4.addEventListener("click", () => { if (width !== 4) generateNew(4); });
 btnSolve.addEventListener("click", solveCurrent);
 btnStep.addEventListener("click", () => {
-  if (solutionIdx < solution.length) applyMove(solution[solutionIdx], true);
+  if (solutionIdx < solutionMoves.length) applyMove(solutionMoves[solutionIdx], true);
 });
 btnPlay.addEventListener("click", () => {
   if (playTimer !== null) {
     stopPlayback();
     return;
   }
-  if (solutionIdx >= solution.length) return;
+  if (solutionIdx >= solutionMoves.length) return;
   btnPlay.textContent = "Pause";
   playTimer = setInterval(() => {
-    if (solutionIdx >= solution.length) {
+    if (solutionIdx >= solutionMoves.length) {
       stopPlayback();
       return;
     }
-    applyMove(solution[solutionIdx], true);
-  }, 160);
+    applyMove(solutionMoves[solutionIdx], true);
+  }, 180);
 });
 btnReset.addEventListener("click", () => {
   stopPlayback();
   board = initialBoard;
   movesCount = 0;
-  history = [];
-  solution = [];
+  historySteps = [{ label: "Start", board, ...measureBoard(board, width) }];
+  solutionMoves = [];
+  solutionSteps = [];
   solutionIdx = 0;
-  setSolveMeta("Board reset to initial state.");
+  rt.set("solveMeta", "Board reset to initial state.");
   renderBoard();
   updateMetrics();
-  renderChips(historyListEl, history, -1, "No moves yet. Use arrow keys, swipe, or click a tile.");
-  renderChips(solutionListEl, solution, -1, "Click Solve to run optimal IDA* in al WebAssembly.");
+  renderAllTimelines();
 });
 
 // Boot pure-WASM `al` engine
@@ -401,7 +595,7 @@ btnReset.addEventListener("click", () => {
     wasm = instance.exports;
     generateNew(3);
   } catch (err) {
-    setStatus("WASM unavailable");
-    setSolveMeta(`Could not load ../taquin.wasm (${err.message}). Serve over HTTP.`);
+    rt.set("statusText", "WASM unavailable");
+    rt.set("solveMeta", `Could not load ../taquin.wasm (${err.message}). Serve over HTTP.`);
   }
 })();

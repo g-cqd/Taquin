@@ -1,5 +1,42 @@
+internal import Ampersand
 internal import Esperluette
 internal import Foundation
+
+/// Shared Ampersand reactive signals compiled automatically into `taquin-app.js`
+/// via `AmpersandCompiler.compile(..., bundleKernel: true)` (tree-shaken core DAG only!).
+enum TaquinSignals {
+    static let moves = Signal("moves", initial: 0)
+    static let manhattan = Signal("manhattan", initial: 0)
+    static let disorder = Signal("disorder", initial: 1)
+    static let inversions = Signal("inversions", initial: 0)
+    static let statusText = Signal("statusText", initial: "Loading al WASM…")
+    static let solveMeta = Signal("solveMeta", initial: "Initializing verified WebAssembly engine…")
+    static let historyCount = Signal("historyCount", initial: "0 moves")
+    static let solutionCount = Signal("solutionCount", initial: "Not computed")
+
+    static let isWonExpr = Derived<Bool>("wonFlag", disorder <= 0)
+
+    static var liveIR: LiveIR {
+        LiveIR(
+            signals: [
+                moves.decl, manhattan.decl, disorder.decl, inversions.decl,
+                statusText.decl, solveMeta.decl, historyCount.decl, solutionCount.decl
+            ],
+            derived: [isWonExpr.decl],
+            bindings: [
+                .text(bindingID: "tq-val-moves", expr: moves.node),
+                .text(bindingID: "tq-val-manhattan", expr: manhattan.node),
+                .text(bindingID: "tq-val-disorder", expr: disorder.node),
+                .text(bindingID: "tq-val-inversions", expr: inversions.node),
+                .text(bindingID: "tq-status-text", expr: statusText.node),
+                .text(bindingID: "tq-solve-meta", expr: solveMeta.node),
+                .text(bindingID: "tq-history-count", expr: historyCount.node),
+                .text(bindingID: "tq-solution-count", expr: solutionCount.node),
+                .classToggle(bindingID: "tq-status-pill", token: TaquinTheme.tqStatusWon, when: isWonExpr.node)
+            ]
+        )
+    }
+}
 
 @main
 struct TaquinSite: Site {
@@ -7,7 +44,7 @@ struct TaquinSite: Site {
         SiteConfiguration(
             title: "Taquin — al & WebAssembly",
             summary:
-                "Pure WebAssembly Taquin sliding puzzle compiled from formally verified al, built with Esperluette and Ampersand reactive signals.",
+                "Pure WebAssembly Taquin sliding puzzle compiled from formally verified al, built with Esperluette and Ampersand.",
             host: "g-cqd.github.io",
             baseURL: "https://g-cqd.github.io/Taquin/al",
             locales: [.english],
@@ -33,8 +70,15 @@ struct TaquinSite: Site {
     func artifacts(in _: SiteBuildContext) throws -> [SiteArtifact] {
         [
             SiteArtifact.customOutput(paths: ["taquin-app.js"]) { ctx in
+                // Compile the real tree-shaken Ampersand reactive ES module directly from `TaquinSignals.liveIR`!
+                let compiled = AmpersandCompiler.compile(
+                    TaquinSignals.liveIR,
+                    bundleKernel: true,
+                    extraFeatures: []
+                )
+                let fullJS = compiled.javascript + "\n" + TaquinWasmClient.controllerJS
                 let dst = URL(fileURLWithPath: ctx.outputDirectory).appendingPathComponent("taquin-app.js")
-                try Data(TaquinWasmClient.moduleJS.utf8).write(to: dst)
+                try Data(fullJS.utf8).write(to: dst)
             }
         ]
     }
@@ -46,7 +90,7 @@ struct TaquinHomePage: Page {
         PageMetadata(
             title: "Taquin — al & WebAssembly",
             description:
-                "Pure WebAssembly Taquin puzzle compiled from formally verified al, styled with Esperluette Swiss Ledger."
+                "Pure WebAssembly Taquin puzzle compiled from formally verified al, built with Esperluette and Ampersand."
         )
     }
 
@@ -57,7 +101,7 @@ struct TaquinHomePage: Page {
                 span("al · wasm", classes: .class(TaquinTheme.tqBrandTag))
             }
             nav(classes: .class(TaquinTheme.tqNav)) {
-                a(href: "../", classes: .class(TaquinTheme.tqPill)) { "← Classic JS" }
+                a(href: "../", classes: .class(TaquinTheme.tqNavLink)) { "← Classic JS" }
             }
             .ariaLabel("Switch version")
         } content: {
@@ -65,7 +109,7 @@ struct TaquinHomePage: Page {
                 p("Esperluette · Ampersand · al WebAssembly", classes: .class(TaquinTheme.tqEyebrow))
                 h1("Taquin, compiled from al to 10 KB WebAssembly.")
                 p(
-                    "Every board generation, Manhattan distance, inversion parity check, and optimal IDA* solution runs natively in WebAssembly compiled from formally verified al — with Ampersand reactive signals and zero JavaScript solver code.",
+                    "Every board generation, Manhattan distance, inversion parity check, and optimal IDA* solution runs natively in WebAssembly compiled from formally verified al — wired with Esperluette and Ampersand reactive signals.",
                     classes: .class(TaquinTheme.tqLede)
                 )
             }
@@ -74,8 +118,15 @@ struct TaquinHomePage: Page {
                 div(classes: .class(TaquinTheme.tqWorkspace)) {
                     div(classes: .class(TaquinTheme.tqBoardCard)) {
                         div(classes: .class(TaquinTheme.tqBoardHead)) {
-                            span(id: "tq-status-pill", classes: .class(TaquinTheme.tqStatus)) {
-                                span("Loading al WASM…", id: "tq-status-text")
+                            LiveToggle(
+                                when: TaquinSignals.isWonExpr,
+                                toggle: TaquinTheme.tqStatusWon,
+                                initial: false,
+                                id: "tq-status-pill",
+                                tag: "span",
+                                classes: [TaquinTheme.tqStatus]
+                            ) {
+                                LiveText(TaquinSignals.statusText, id: "tq-status-text")
                             }
                             div(classes: .class(TaquinTheme.tqSeg), .role(.group)) {
                                 button(
@@ -125,34 +176,51 @@ struct TaquinHomePage: Page {
                         }
 
                         p(classes: .class(TaquinTheme.tqTelemetry)) {
-                            span("Initializing verified WebAssembly engine…", id: "tq-solve-meta")
+                            LiveText(TaquinSignals.solveMeta, id: "tq-solve-meta")
                         }
                     }
 
                     div(classes: .class(TaquinTheme.tqMetrics)) {
-                        metricCard(label: "Moves", valueID: "tq-val-moves")
-                        metricCard(label: "Manhattan", valueID: "tq-val-manhattan")
-                        metricCard(label: "Disorder", valueID: "tq-val-disorder")
-                        metricCard(label: "Inversions", valueID: "tq-val-inversions")
+                        metricCard(label: "Moves", signal: TaquinSignals.moves, id: "tq-val-moves")
+                        metricCard(label: "Manhattan", signal: TaquinSignals.manhattan, id: "tq-val-manhattan")
+                        metricCard(label: "Disorder", signal: TaquinSignals.disorder, id: "tq-val-disorder")
+                        metricCard(label: "Inversions", signal: TaquinSignals.inversions, id: "tq-val-inversions")
                     }
                 }
             }
 
-            SiteLedgerSection(id: "solution", title: "Optimal Path") {
-                div(id: "tq-solution-list", classes: .class(TaquinTheme.tqMoveStrip)) {
-                    span(
-                        "Click Solve to run optimal IDA* in al WebAssembly.",
-                        classes: .class(TaquinTheme.tqEmptyNote)
-                    )
-                }
-            }
+            SiteLedgerSection(id: "timelines", title: "Steps") {
+                div(classes: .class(TaquinTheme.tqTimelines)) {
+                    div(classes: .class(TaquinTheme.tqTimelineCard)) {
+                        div(classes: .class(TaquinTheme.tqTimelineHead)) {
+                            span("Your Moves", classes: .class(TaquinTheme.tqTimelineTitle))
+                            LiveText(
+                                TaquinSignals.historyCount,
+                                id: "tq-history-count",
+                                classes: [TaquinTheme.tqTimelineCount]
+                            )
+                        }
+                        div(id: "tq-history-list", classes: .class(TaquinTheme.tqTimelineList)) {
+                            span("Use arrow keys, swipe, or click a tile.", classes: .class(TaquinTheme.tqEmptyNote))
+                        }
+                    }
 
-            SiteLedgerSection(id: "history", title: "Move History") {
-                div(id: "tq-history-list", classes: .class(TaquinTheme.tqMoveStrip)) {
-                    span(
-                        "No moves yet. Use arrow keys, swipe, or click a tile.",
-                        classes: .class(TaquinTheme.tqEmptyNote)
-                    )
+                    div(classes: .class(TaquinTheme.tqTimelineCard)) {
+                        div(classes: .class(TaquinTheme.tqTimelineHead)) {
+                            span("Optimal Path (IDA*)", classes: .class(TaquinTheme.tqTimelineTitle))
+                            LiveText(
+                                TaquinSignals.solutionCount,
+                                id: "tq-solution-count",
+                                classes: [TaquinTheme.tqTimelineCount]
+                            )
+                        }
+                        div(id: "tq-solution-list", classes: .class(TaquinTheme.tqTimelineList)) {
+                            span(
+                                "Click Solve (IDA*) to compute every optimal step with live M / D / I metrics.",
+                                classes: .class(TaquinTheme.tqEmptyNote)
+                            )
+                        }
+                    }
                 }
             }
 
@@ -161,13 +229,13 @@ struct TaquinHomePage: Page {
                     specRow("Engine", "al (pure generic Taquin<W: BoardWidth>) → 10 KB wasm32")
                     specRow("Verification", "FormalSAT bit-precise proofs (overflow, shifts, bounds)")
                     specRow("Solver", "Optimal IDA* (incremental Manhattan + Linear Conflict)")
-                    specRow("UI & Reactivity", "Esperluette Swiss Ledger + Ampersand reactive signals")
+                    specRow("UI & Reactivity", "Esperluette + Ampersand tree-shaken signal kernel")
                 }
             }
 
             footer(classes: .class(TaquinTheme.tqFooter)) {
                 span("Taquin · Pure WebAssembly edition")
-                a(href: "../", classes: .class(TaquinTheme.tqPill)) { "Switch to Classic JS" }
+                a(href: "../", classes: .class(TaquinTheme.tqNavLink)) { "← Switch to Classic JS" }
             }
 
             rawHTML(
@@ -177,11 +245,11 @@ struct TaquinHomePage: Page {
         }
     }
 
-    private func metricCard(label: String, valueID: String) -> HTMLFlow {
+    private func metricCard(label: String, signal: Signal<Int>, id: String) -> HTMLFlow {
         HTMLFlow {
             div(classes: .class(TaquinTheme.tqMetric)) {
                 span(label, classes: .class(TaquinTheme.tqMetricLabel))
-                strong("0", id: valueID, classes: .class(TaquinTheme.tqMetricValue))
+                LiveText(signal, id: id, tag: "strong", classes: [TaquinTheme.tqMetricValue])
             }
         }
     }

@@ -1,12 +1,12 @@
 // swift-tools-version: 6.4
 import PackageDescription
 
-let useLocalDeps = Context.environment["ESPERLUETTE_LOCAL_DEPS"] != nil
+let useRemoteDeps = Context.environment["TAQUIN_USE_REMOTE_DEPS"] != nil
 
 let esperluetteDep: Package.Dependency =
-    useLocalDeps
-    ? .package(name: "Esperluette", path: "../../../family/Esperluette")
-    : .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.8.0")
+    useRemoteDeps
+    ? .package(url: "https://github.com/g-cqd/Esperluette.git", branch: "main")
+    : .package(name: "Esperluette", path: "../../../family/Esperluette")
 
 let package = Package(
     name: "TaquinSite",
@@ -19,7 +19,8 @@ let package = Package(
         .executableTarget(
             name: "TaquinSite",
             dependencies: [
-                .product(name: "Esperluette", package: "Esperluette")
+                .product(name: "Esperluette", package: "Esperluette"),
+                .product(name: "Ampersand", package: "Esperluette")
             ],
             swiftSettings: [
                 .swiftLanguageMode(.v6),

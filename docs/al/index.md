@@ -1,6 +1,6 @@
 # Taquin — al & WebAssembly
 
-> Pure WebAssembly Taquin puzzle compiled from formally verified al, styled with Esperluette Swiss Ledger.
+> Pure WebAssembly Taquin puzzle compiled from formally verified al, built with Esperluette and Ampersand.
 
 [Taquinal · wasm](./)
 
@@ -10,7 +10,7 @@ Esperluette · Ampersand · al WebAssembly
 
 ## Taquin, compiled from al to 10 KB WebAssembly.
 
-Every board generation, Manhattan distance, inversion parity check, and optimal IDA\* solution runs natively in WebAssembly compiled from formally verified al — with Ampersand reactive signals and zero JavaScript solver code.
+Every board generation, Manhattan distance, inversion parity check, and optimal IDA\* solution runs natively in WebAssembly compiled from formally verified al — wired with Esperluette and Ampersand reactive signals.
 
 ## Puzzle
 
@@ -22,21 +22,23 @@ New BoardSolve (IDA\*)StepPlayReset
 
 Initializing verified WebAssembly engine…
 
-Moves **0**
+Moves 0
 
-Manhattan **0**
+Manhattan 0
 
-Disorder **0**
+Disorder 1
 
-Inversions **0**
+Inversions 0
 
-## Optimal Path
+## Steps
 
-Click Solve to run optimal IDA\* in al WebAssembly.
+Your Moves 0 moves
 
-## Move History
+Use arrow keys, swipe, or click a tile.
 
-No moves yet. Use arrow keys, swipe, or click a tile.
+Optimal Path (IDA\*) Not computed
+
+Click Solve (IDA\*) to compute every optimal step with live M / D / I metrics.
 
 ## Stack
 
@@ -46,6 +48,6 @@ Verification FormalSAT bit-precise proofs (overflow, shifts, bounds)
 
 Solver Optimal IDA\* (incremental Manhattan + Linear Conflict)
 
-UI & Reactivity Esperluette Swiss Ledger + Ampersand reactive signals
+UI & Reactivity Esperluette + Ampersand tree-shaken signal kernel
 
-Taquin · Pure WebAssembly edition [Switch to Classic JS](../)
+Taquin · Pure WebAssembly edition [← Switch to Classic JS](../)

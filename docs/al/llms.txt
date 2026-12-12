@@ -1,7 +1,7 @@
 # Taquin — al & WebAssembly
 
-> Pure WebAssembly Taquin sliding puzzle compiled from formally verified al, built with Esperluette and Ampersand reactive signals.
+> Pure WebAssembly Taquin sliding puzzle compiled from formally verified al, built with Esperluette and Ampersand.
 
 ## Pages
 
-- [Taquin — al & WebAssembly](https://g-cqd.github.io/Taquin/al/index.md): Pure WebAssembly Taquin puzzle compiled from formally verified al, styled with Esperluette Swiss Ledger.
+- [Taquin — al & WebAssembly](https://g-cqd.github.io/Taquin/al/index.md): Pure WebAssembly Taquin puzzle compiled from formally verified al, built with Esperluette and Ampersand.

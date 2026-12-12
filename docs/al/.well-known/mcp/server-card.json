@@ -15,7 +15,7 @@
       "listChanged" : false
     }
   },
-  "description" : "Pure WebAssembly Taquin sliding puzzle compiled from formally verified al, built with Esperluette and Ampersand reactive signals.",
+  "description" : "Pure WebAssembly Taquin sliding puzzle compiled from formally verified al, built with Esperluette and Ampersand.",
   "protocolVersion" : "2025-03-26",
   "serverInfo" : {
     "name" : "g-cqd-github-io",

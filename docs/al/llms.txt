@@ -1,7 +1,7 @@
-# Taquin — al & WebAssembly
+# Taquin
 
-> Pure WebAssembly Taquin sliding puzzle compiled from formally verified al, built with Esperluette and Ampersand.
+> Interactive N×N Jeu de Taquin (15-puzzle) with optimal IDA* solving compiled from al to WebAssembly.
 
 ## Pages
 
-- [Taquin — al & WebAssembly](https://g-cqd.github.io/Taquin/al/index.md): Pure WebAssembly Taquin puzzle compiled from formally verified al, built with Esperluette and Ampersand.
+- [Taquin — Jeu de Taquin](https://g-cqd.github.io/Taquin/al/index.md): Play and solve the 1874 sliding puzzle (3×3 to 10×10) with an optimal IDA* solver compiled from al to WebAssembly.

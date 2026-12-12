@@ -2,17 +2,17 @@ internal import Ampersand
 internal import Esperluette
 internal import Foundation
 
-/// Shared Ampersand reactive signals compiled automatically into `taquin-app.js`
-/// via `AmpersandCompiler.compile(..., bundleKernel: true)` (tree-shaken core DAG only!).
+/// Reactive Ampersand signals compiled into `taquin-app.js` via `AmpersandCompiler`.
 enum TaquinSignals {
     static let moves = Signal("moves", initial: 0)
     static let manhattan = Signal("manhattan", initial: 0)
     static let disorder = Signal("disorder", initial: 1)
     static let inversions = Signal("inversions", initial: 0)
-    static let statusText = Signal("statusText", initial: "Loading al WASM…")
-    static let solveMeta = Signal("solveMeta", initial: "Initializing verified WebAssembly engine…")
-    static let historyCount = Signal("historyCount", initial: "0 moves")
-    static let solutionCount = Signal("solutionCount", initial: "Not computed")
+    static let gridLabel = Signal("gridLabel", initial: "3×3")
+    static let statusText = Signal("statusText", initial: "Loading WebAssembly…")
+    static let solveMeta = Signal("solveMeta", initial: "Click Solve (IDA*) or move tiles with arrows, swipe, or click.")
+    static let historyCount = Signal("historyCount", initial: "0")
+    static let solutionCount = Signal("solutionCount", initial: "—")
 
     static let isWonExpr = Derived<Bool>("wonFlag", disorder <= 0)
 
@@ -20,7 +20,7 @@ enum TaquinSignals {
         LiveIR(
             signals: [
                 moves.decl, manhattan.decl, disorder.decl, inversions.decl,
-                statusText.decl, solveMeta.decl, historyCount.decl, solutionCount.decl
+                gridLabel.decl, statusText.decl, solveMeta.decl, historyCount.decl, solutionCount.decl
             ],
             derived: [isWonExpr.decl],
             bindings: [
@@ -28,6 +28,7 @@ enum TaquinSignals {
                 .text(bindingID: "tq-val-manhattan", expr: manhattan.node),
                 .text(bindingID: "tq-val-disorder", expr: disorder.node),
                 .text(bindingID: "tq-val-inversions", expr: inversions.node),
+                .text(bindingID: "tq-grid-label", expr: gridLabel.node),
                 .text(bindingID: "tq-status-text", expr: statusText.node),
                 .text(bindingID: "tq-solve-meta", expr: solveMeta.node),
                 .text(bindingID: "tq-history-count", expr: historyCount.node),
@@ -42,9 +43,9 @@ enum TaquinSignals {
 struct TaquinSite: Site {
     var configuration: SiteConfiguration {
         SiteConfiguration(
-            title: "Taquin — al & WebAssembly",
+            title: "Taquin",
             summary:
-                "Pure WebAssembly Taquin sliding puzzle compiled from formally verified al, built with Esperluette and Ampersand.",
+                "Interactive N×N Jeu de Taquin (15-puzzle) with optimal IDA* solving compiled from al to WebAssembly.",
             host: "g-cqd.github.io",
             baseURL: "https://g-cqd.github.io/Taquin/al",
             locales: [.english],
@@ -52,11 +53,13 @@ struct TaquinSite: Site {
         ) {
             $0.hosting = .githubPages
             $0.cssOptimization = CSSOptimizationOptions(
-                pruneUnusedRules: false,
-                pruneUnusedVariables: false,
+                pruneUnusedRules: true,
+                pruneUnusedVariables: true,
                 factorDeclarations: true,
                 bundling: .inlineOnly,
-                compactClasses: false
+                compactClasses: false,
+                preservedClasses: TaquinTheme.dynamicClasses,
+                preservedVariables: TaquinTheme.dynamicVariables
             )
             $0.features.optimizeSVGs = true
         }
@@ -70,7 +73,6 @@ struct TaquinSite: Site {
     func artifacts(in _: SiteBuildContext) throws -> [SiteArtifact] {
         [
             SiteArtifact.customOutput(paths: ["taquin-app.js"]) { ctx in
-                // Compile the real tree-shaken Ampersand reactive ES module directly from `TaquinSignals.liveIR`!
                 let compiled = AmpersandCompiler.compile(
                     TaquinSignals.liveIR,
                     bundleKernel: true,
@@ -88,9 +90,9 @@ struct TaquinSite: Site {
 struct TaquinHomePage: Page {
     var metadata: PageMetadata {
         PageMetadata(
-            title: "Taquin — al & WebAssembly",
+            title: "Taquin — Jeu de Taquin",
             description:
-                "Pure WebAssembly Taquin puzzle compiled from formally verified al, built with Esperluette and Ampersand."
+                "Play and solve the 1874 sliding puzzle (3×3 to 10×10) with an optimal IDA* solver compiled from al to WebAssembly."
         )
     }
 
@@ -98,18 +100,18 @@ struct TaquinHomePage: Page {
         SiteShell(stickyHeader: true) {
             a(href: "./", classes: .class(TaquinTheme.tqBrand)) {
                 "Taquin"
-                span("al · wasm", classes: .class(TaquinTheme.tqBrandTag))
+                span("1874", classes: .class(TaquinTheme.tqBrandTag))
             }
             nav(classes: .class(TaquinTheme.tqNav)) {
-                a(href: "../", classes: .class(TaquinTheme.tqNavLink)) { "← Classic JS" }
+                a(href: "../", classes: .class(TaquinTheme.tqNavLink)) { "Classic JS ↗" }
             }
             .ariaLabel("Switch version")
         } content: {
             section(classes: .class(TaquinTheme.tqHero)) {
-                p("Esperluette · Ampersand · al WebAssembly", classes: .class(TaquinTheme.tqEyebrow))
-                h1("Taquin, compiled from al to 10 KB WebAssembly.")
+                p("Jeu de Taquin · 1874", classes: .class(TaquinTheme.tqEyebrow))
+                h1("Taquin")
                 p(
-                    "Every board generation, Manhattan distance, inversion parity check, and optimal IDA* solution runs natively in WebAssembly compiled from formally verified al — wired with Esperluette and Ampersand reactive signals.",
+                    "Invented by postmaster Noyes Palmer Chapman in 1874 and popularized worldwide in 1880 as the 15-puzzle, the jeu de taquin sparked one of mathematics' most famous challenges when Sam Loyd offered $1,000 for solving the swapped 14–15 board — a state William Woolsey Johnson and William E. Story had already proved impossible by permutation parity. Half of all tile arrangements are solvable; the other half live forever in a disconnected orbit.",
                     classes: .class(TaquinTheme.tqLede)
                 )
             }
@@ -128,20 +130,32 @@ struct TaquinHomePage: Page {
                             ) {
                                 LiveText(TaquinSignals.statusText, id: "tq-status-text")
                             }
-                            div(classes: .class(TaquinTheme.tqSeg), .role(.group)) {
+                            div(classes: .class(TaquinTheme.tqStepper), .role(.group)) {
                                 button(
-                                    id: "tq-w3",
-                                    classes: [TaquinTheme.tqSegBtn, TaquinTheme.tqSegActive],
+                                    id: "tq-size-dec",
+                                    classes: .class(TaquinTheme.tqStepperBtn),
+                                    .type("button"),
+                                    .disabled
+                                ) { "−" }
+                                .ariaLabel("Decrease grid size")
+                                LiveText(
+                                    TaquinSignals.gridLabel,
+                                    id: "tq-grid-label",
+                                    classes: [TaquinTheme.tqStepperVal]
+                                )
+                                button(
+                                    id: "tq-size-inc",
+                                    classes: .class(TaquinTheme.tqStepperBtn),
                                     .type("button")
-                                ) { "3×3" }
-                                button(id: "tq-w4", classes: .class(TaquinTheme.tqSegBtn), .type("button")) { "4×4" }
+                                ) { "+" }
+                                .ariaLabel("Increase grid size")
                             }
                             .ariaLabel("Grid size")
                         }
 
                         div(
                             id: "tq-board",
-                            classes: [TaquinTheme.tqBoard, TaquinTheme.tqBoardW3],
+                            classes: .class(TaquinTheme.tqBoard),
                             .role(.group)
                         ) {}
                         .ariaLabel("Taquin sliding puzzle")
@@ -189,57 +203,90 @@ struct TaquinHomePage: Page {
                 }
             }
 
-            SiteLedgerSection(id: "timelines", title: "Steps") {
-                div(classes: .class(TaquinTheme.tqTimelines)) {
-                    div(classes: .class(TaquinTheme.tqTimelineCard)) {
-                        div(classes: .class(TaquinTheme.tqTimelineHead)) {
-                            span("Your Moves", classes: .class(TaquinTheme.tqTimelineTitle))
-                            LiveText(
-                                TaquinSignals.historyCount,
-                                id: "tq-history-count",
-                                classes: [TaquinTheme.tqTimelineCount]
-                            )
-                        }
-                        div(id: "tq-history-list", classes: .class(TaquinTheme.tqTimelineList)) {
-                            span("Use arrow keys, swipe, or click a tile.", classes: .class(TaquinTheme.tqEmptyNote))
-                        }
-                    }
-
-                    div(classes: .class(TaquinTheme.tqTimelineCard)) {
-                        div(classes: .class(TaquinTheme.tqTimelineHead)) {
-                            span("Optimal Path (IDA*)", classes: .class(TaquinTheme.tqTimelineTitle))
+            SiteLedgerSection(id: "steps", title: "Steps") {
+                div(classes: .class(TaquinTheme.tqLedgerCard)) {
+                    div(classes: .class(TaquinTheme.tqTabs), .role(.group)) {
+                        button(
+                            id: "tq-tab-solution",
+                            classes: [TaquinTheme.tqTab, TaquinTheme.tqTabActive],
+                            .type("button")
+                        ) {
+                            "Optimal Path"
                             LiveText(
                                 TaquinSignals.solutionCount,
                                 id: "tq-solution-count",
-                                classes: [TaquinTheme.tqTimelineCount]
+                                classes: [TaquinTheme.tqTabCount]
                             )
                         }
-                        div(id: "tq-solution-list", classes: .class(TaquinTheme.tqTimelineList)) {
-                            span(
-                                "Click Solve (IDA*) to compute every optimal step with live M / D / I metrics.",
-                                classes: .class(TaquinTheme.tqEmptyNote)
+                        button(
+                            id: "tq-tab-history",
+                            classes: .class(TaquinTheme.tqTab),
+                            .type("button")
+                        ) {
+                            "Your Moves"
+                            LiveText(
+                                TaquinSignals.historyCount,
+                                id: "tq-history-count",
+                                classes: [TaquinTheme.tqTabCount]
                             )
                         }
+                    }
+                    .ariaLabel("Step timeline view")
+
+                    div(classes: .class(TaquinTheme.tqTableHead)) {
+                        span("#")
+                        span("Move")
+                        span("Manhattan", classes: .class(TaquinTheme.tqColNum))
+                        span("Disorder", classes: .class(TaquinTheme.tqColNum))
+                        span("Inversions", classes: .class(TaquinTheme.tqColNum))
+                    }
+
+                    div(id: "tq-table-body", classes: .class(TaquinTheme.tqTableBody)) {
+                        span(
+                            "Click Solve (IDA*) to inspect every optimal step, or make a move to record your path.",
+                            classes: .class(TaquinTheme.tqEmptyNote)
+                        )
                     }
                 }
             }
 
-            SiteLedgerSection(id: "stack", title: "Stack") {
+            SiteLedgerSection(id: "under-the-hood", title: "Under the Hood") {
+                p(
+                    "This edition runs 100% natively in WebAssembly compiled directly from al — with zero JavaScript generator or solver code. 3×3 and 4×4 grids execute in bit-packed 64-bit registers using pure-generic Taquin<W: BoardWidth> specializations verified by FormalSAT, while 5×5 through 10×10 grids run through the general Span<u8> engine in the same 15 KB module.",
+                    classes: .class(TaquinTheme.tqSpecProse)
+                )
                 div(classes: .class(TaquinTheme.tqSpecList)) {
-                    specRow("Engine", "al (pure generic Taquin<W: BoardWidth>) → 10 KB wasm32")
-                    specRow("Verification", "FormalSAT bit-precise proofs (overflow, shifts, bounds)")
+                    specRow("Language", "al (pure generic Taquin<W: BoardWidth> + TaquinAny)")
+                    specRow("Binary", "15 KB standalone wasm32 (zero runtime dependencies)")
+                    specRow("Verification", "FormalSAT bit-precise proofs (bounds, shifts, overflow)")
                     specRow("Solver", "Optimal IDA* (incremental Manhattan + Linear Conflict)")
-                    specRow("UI & Reactivity", "Esperluette + Ampersand tree-shaken signal kernel")
+                    specRow("Frontend", "Esperluette Swiss Ledger + Ampersand reactive signals")
                 }
             }
 
             footer(classes: .class(TaquinTheme.tqFooter)) {
-                span("Taquin · Pure WebAssembly edition")
-                a(href: "../", classes: .class(TaquinTheme.tqNavLink)) { "← Switch to Classic JS" }
+                span("Taquin · Compiled from al to WebAssembly")
+                a(href: "../", classes: .class(TaquinTheme.tqNavLink)) { "Classic JS ↗" }
             }
 
             rawHTML(
-                "<script type=\"module\" src=\"taquin-app.js\"></script>",
+                """
+                <template id="tq-css-anchors">
+                  <span class="tq-status tq-status-won"></span>
+                  <div class="tq-board tq-board-compact tq-board-dense tq-board-micro">
+                    <button class="tq-tile tq-tile-movable tq-tile-home"></button>
+                    <button class="tq-tile tq-tile-empty"></button>
+                  </div>
+                  <div class="tq-table-body">
+                    <button class="tq-row tq-row-active tq-row-done tq-row-goal">
+                      <span class="tq-col-idx"></span>
+                      <span class="tq-col-dir"><span class="tq-dot"></span></span>
+                      <span class="tq-col-num tq-num-zero"></span>
+                    </button>
+                  </div>
+                </template>
+                <script type="module" src="taquin-app.js"></script>
+                """,
                 markdownFallback: ""
             )
         }

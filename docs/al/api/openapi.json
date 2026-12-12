@@ -1,7 +1,7 @@
 {
   "info" : {
-    "description" : "Pure WebAssembly Taquin sliding puzzle compiled from formally verified al, built with Esperluette and Ampersand.",
-    "title" : "Taquin — al & WebAssembly API",
+    "description" : "Interactive N×N Jeu de Taquin (15-puzzle) with optimal IDA* solving compiled from al to WebAssembly.",
+    "title" : "Taquin API",
     "version" : "1.0.0"
   },
   "openapi" : "3.1.0",

@@ -16,41 +16,43 @@ internal import Esperluette
     "tq-board-head",
     "tq-status",
     "tq-status-won",
+    "tq-stepper",
+    "tq-stepper-btn",
+    "tq-stepper-val",
     "tq-board",
-    "tq-board-w3",
-    "tq-board-w4",
+    "tq-board-compact",
+    "tq-board-dense",
+    "tq-board-micro",
     "tq-tile",
     "tq-tile-movable",
     "tq-tile-empty",
     "tq-tile-home",
     "tq-controls",
-    "tq-seg",
-    "tq-seg-btn",
-    "tq-seg-active",
     "tq-metrics",
     "tq-metric",
     "tq-metric-label",
     "tq-metric-value",
     "tq-telemetry",
-    "tq-timelines",
-    "tq-timeline-card",
-    "tq-timeline-head",
-    "tq-timeline-title",
-    "tq-timeline-count",
-    "tq-timeline-list",
-    "tq-step",
-    "tq-step-clickable",
-    "tq-step-active",
-    "tq-step-done",
-    "tq-step-goal",
-    "tq-step-idx",
-    "tq-step-dir",
-    "tq-step-badges",
-    "tq-badge",
-    "tq-badge-zero",
+    "tq-ledger-card",
+    "tq-tabs",
+    "tq-tab",
+    "tq-tab-active",
+    "tq-tab-count",
+    "tq-table-head",
+    "tq-table-body",
+    "tq-row",
+    "tq-row-active",
+    "tq-row-done",
+    "tq-row-goal",
+    "tq-col-idx",
+    "tq-col-dir",
+    "tq-col-num",
+    "tq-num-zero",
+    "tq-dot",
     "tq-empty-note",
     "tq-spec-list",
     "tq-spec-row",
+    "tq-spec-prose",
     "tq-footer"
 )
 enum TaquinTheme {
@@ -58,9 +60,39 @@ enum TaquinTheme {
         static let tileHomeBg = CSSVariable<CSSColor>("--tq-home-bg")
         static let tileHomeFg = CSSVariable<CSSColor>("--tq-home-fg")
         static let trayBg = CSSVariable<CSSColor>("--tq-tray-bg")
-        static let badgeZeroBg = CSSVariable<CSSColor>("--tq-zero-bg")
-        static let badgeZeroFg = CSSVariable<CSSColor>("--tq-zero-fg")
+        static let zeroInk = CSSVariable<CSSColor>("--tq-zero-ink")
     }
+
+    /// Classes dynamically added by `taquin-app.js` that must be preserved by `AemiCSSOptimizer`.
+    static let dynamicClasses: Set<String> = [
+        tqStatusWon.name,
+        tqBoardCompact.name,
+        tqBoardDense.name,
+        tqBoardMicro.name,
+        tqTile.name,
+        tqTileMovable.name,
+        tqTileEmpty.name,
+        tqTileHome.name,
+        tqTabActive.name,
+        tqRow.name,
+        tqRowActive.name,
+        tqRowDone.name,
+        tqRowGoal.name,
+        tqColIdx.name,
+        tqColDir.name,
+        tqColNum.name,
+        tqNumZero.name,
+        tqDot.name,
+        tqEmptyNote.name
+    ]
+
+    static let dynamicVariables: Set<String> = [
+        "--tq-cols",
+        "--tq-home-bg",
+        "--tq-home-fg",
+        "--tq-tray-bg",
+        "--tq-zero-ink"
+    ]
 
     static var styleSheet: StyleSheet {
         StyleSheet {
@@ -69,16 +101,15 @@ enum TaquinTheme {
                     set(Vars.tileHomeBg, #cssColor("#166534"))
                     set(Vars.tileHomeFg, #cssColor("#f7fdf9"))
                     set(Vars.trayBg, #cssColor("#ecebe6"))
-                    set(Vars.badgeZeroBg, #cssColor("#dcfce7"))
-                    set(Vars.badgeZeroFg, #cssColor("#166534"))
+                    set(Vars.zeroInk, #cssColor("#15803d"))
+                    custom("--tq-cols", "3")
                 }
                 Media(.raw("(prefers-color-scheme:dark)")) {
                     Rule(.root) {
                         set(Vars.tileHomeBg, #cssColor("#228b54"))
                         set(Vars.tileHomeFg, #cssColor("#f5fff9"))
                         set(Vars.trayBg, #cssColor("#171716"))
-                        set(Vars.badgeZeroBg, #cssColor("#143524"))
-                        set(Vars.badgeZeroFg, #cssColor("#6ee7a8"))
+                        set(Vars.zeroInk, #cssColor("#4ade80"))
                     }
                 }
             }
@@ -105,7 +136,7 @@ enum TaquinTheme {
                     gap(ThemeVars.space4)
                     margin(.inlineStart, .auto)
                 }
-                // Text-only masthead/footer link so Esperluette's signature squircle hover pill applies cleanly
+                // Text-only masthead/footer link so Esperluette's signature squircle hover applies cleanly
                 Rule(tqNavLink) {
                     fontSize(0.84.rem)
                     fontWeight(.medium)
@@ -129,7 +160,7 @@ enum TaquinTheme {
                 }
                 Rule(tqLede) {
                     margin(.blockStart, ThemeVars.space3)
-                    maxWidth(38.rem)
+                    maxWidth(42.rem)
                     color(ThemeVars.muted)
                     fontSize(0.95.rem)
                 }
@@ -159,8 +190,8 @@ enum TaquinTheme {
                     fontFamily(ThemeVars.fontMono)
                     fontSize(0.75.rem)
                     color(ThemeVars.muted)
-                    padding(.block, 0.25.rem)
-                    padding(.inline, 0.65.rem)
+                    padding(.block, 0.28.rem)
+                    padding(.inline, 0.7.rem)
                     border(1.px, .solid, ThemeVars.rule)
                     borderRadius(999.px)
                     background(ThemeVars.surface2)
@@ -170,39 +201,55 @@ enum TaquinTheme {
                     background(Vars.tileHomeBg)
                     borderColor(Vars.tileHomeBg)
                 }
-                Rule(tqSeg) {
+                // Grid size stepper (`−` `3×3` `+`) supporting 3×3 through 10×10
+                Rule(tqStepper) {
                     display(.inlineFlex)
+                    alignItems(.center)
+                    gap(2.px)
                     padding(3.px)
                     background(ThemeVars.surface2)
                     border(1.px, .solid, ThemeVars.rule)
                     borderRadius(999.px)
                 }
-                Rule(tqSegBtn) {
+                Rule(tqStepperBtn) {
                     custom("appearance", "none")
+                    display(.inlineFlex)
+                    alignItems(.center)
+                    justifyContent(.center)
+                    width(28.px)
+                    height(28.px)
                     border(0.px, .none, .transparent)
-                    background(.transparent)
-                    color(ThemeVars.muted)
+                    borderRadius(999.px)
+                    background(ThemeVars.surface)
+                    color(ThemeVars.fg)
+                    fontFamily(ThemeVars.fontMono)
+                    fontSize(0.95.rem)
+                    fontWeight(.semibold)
+                    cursor(.pointer)
+                    transition("background-color", 120.ms, .ease)
+                    Hover { background(ThemeVars.bg) }
+                }
+                Rule(.compound([.class(tqStepperBtn), .pseudoClass("disabled")])) {
+                    cursor(.notAllowed)
+                    opacity(0.35)
+                }
+                Rule(tqStepperVal) {
+                    minWidth(3.4.rem)
+                    textAlign(.center)
                     fontFamily(ThemeVars.fontMono)
                     fontSize(0.78.rem)
-                    fontWeight(.medium)
-                    padding(.block, 0.3.rem)
-                    padding(.inline, 0.8.rem)
-                    borderRadius(999.px)
-                    cursor(.pointer)
-                    transition("background-color", 140.ms, .ease)
-                    Hover { color(ThemeVars.fg) }
+                    fontWeight(.semibold)
+                    color(ThemeVars.fg)
+                    fontVariantNumeric(.tabularNums)
                 }
-                Rule(tqSegActive) {
-                    background(ThemeVars.fg)
-                    color(ThemeVars.bg)
-                    Hover { color(ThemeVars.bg) }
-                }
+                // Dynamic N×N board tray (`--tq-cols` set by JS for 3..10)
                 Rule(tqBoard) {
                     display(.grid)
+                    custom("grid-template-columns", "repeat(var(--tq-cols, 3), minmax(0, 1fr))")
                     gap(10.px)
                     padding(12.px)
                     width(100.pct)
-                    maxWidth(360.px)
+                    maxWidth(380.px)
                     custom("aspect-ratio", "1 / 1")
                     margin(.inline, .auto)
                     background(Vars.trayBg)
@@ -214,13 +261,22 @@ enum TaquinTheme {
                     custom("user-select", "none")
                     custom("-webkit-user-select", "none")
                 }
-                Rule(tqBoardW3) {
-                    custom("grid-template-columns", "repeat(3, minmax(0, 1fr))")
+                Rule(tqBoardCompact) {
+                    gap(7.px)
+                    padding(10.px)
+                    maxWidth(420.px)
                 }
-                Rule(tqBoardW4) {
-                    custom("grid-template-columns", "repeat(4, minmax(0, 1fr))")
+                Rule(tqBoardDense) {
+                    gap(5.px)
+                    padding(8.px)
+                    maxWidth(440.px)
                 }
-                // High-contrast solid filled tiles with large bold numerals (unmistakable vs recessed empty slot)
+                Rule(tqBoardMicro) {
+                    gap(4.px)
+                    padding(7.px)
+                    maxWidth(460.px)
+                }
+                // High-contrast solid filled tiles with large bold numerals
                 Rule(tqTile) {
                     custom("appearance", "none")
                     display(.flex)
@@ -231,7 +287,7 @@ enum TaquinTheme {
                     border(1.px, .solid, ThemeVars.fg)
                     borderRadius(12.px)
                     fontFamily(ThemeVars.fontDisplay)
-                    fontSize(2.5.rem)
+                    fontSize(2.55.rem)
                     fontWeight(.bold)
                     custom("line-height", "1")
                     fontVariantNumeric(.tabularNums)
@@ -239,9 +295,17 @@ enum TaquinTheme {
                     cursor(.default)
                     transition("transform", 120.ms, .ease)
                 }
-                Rule(.class(tqBoardW4) >> .class(tqTile)) {
-                    fontSize(1.95.rem)
-                    borderRadius(10.px)
+                Rule(.class(tqBoardCompact) >> .class(tqTile)) {
+                    fontSize(1.85.rem)
+                    borderRadius(9.px)
+                }
+                Rule(.class(tqBoardDense) >> .class(tqTile)) {
+                    fontSize(1.25.rem)
+                    borderRadius(7.px)
+                }
+                Rule(.class(tqBoardMicro) >> .class(tqTile)) {
+                    fontSize(0.92.rem)
+                    borderRadius(6.px)
                 }
                 Rule(tqTileMovable) {
                     cursor(.pointer)
@@ -253,13 +317,11 @@ enum TaquinTheme {
                 Rule(.compound([.class(tqTileMovable), .pseudoClass("active")])) {
                     custom("transform", "scale(0.97)")
                 }
-                // Tiles already in their goal position get a distinct green accent while staying solid & bold
                 Rule(tqTileHome) {
                     background(Vars.tileHomeBg)
                     color(Vars.tileHomeFg)
                     borderColor(Vars.tileHomeBg)
                 }
-                // Empty slot: deeply recessed hollow well with zero fill and faint dashed outline
                 Rule(tqTileEmpty) {
                     background(.transparent)
                     color(.transparent)
@@ -307,126 +369,145 @@ enum TaquinTheme {
                     fontVariantNumeric(.tabularNums)
                     textAlign(.center)
                 }
-                // Side-by-side step timelines (Your Moves | Optimal Path) with headers on top & per-step M/D/I pills
-                Rule(tqTimelines) {
-                    display(.grid)
-                    custom("grid-template-columns", "repeat(2, minmax(0, 1fr))")
-                    gap(ThemeVars.space4)
-                    alignItems(.start)
-                }
-                Rule(tqTimelineCard) {
-                    display(.grid)
-                    gap(ThemeVars.space3)
-                    padding(ThemeVars.space4)
+                // Clean full-width Swiss Ledger step table (zero cluttered nested cards!)
+                Rule(tqLedgerCard) {
                     background(ThemeVars.surface)
                     border(1.px, .solid, ThemeVars.rule)
                     borderRadius(14.px)
+                    overflow(.hidden)
                 }
-                Rule(tqTimelineHead) {
+                Rule(tqTabs) {
                     display(.flex)
                     alignItems(.center)
-                    justifyContent(.spaceBetween)
                     gap(ThemeVars.space2)
-                    padding(.blockEnd, ThemeVars.space2)
+                    padding(.block, 0.55.rem)
+                    padding(.inline, ThemeVars.space4)
                     border(.blockEnd, 1.px, .solid, ThemeVars.rule)
+                    background(ThemeVars.bg)
                 }
-                Rule(tqTimelineTitle) {
-                    fontFamily(ThemeVars.fontDisplay)
-                    fontSize(0.92.rem)
-                    fontWeight(.semibold)
+                Rule(tqTab) {
+                    custom("appearance", "none")
+                    display(.inlineFlex)
+                    alignItems(.center)
+                    gap(0.45.rem)
+                    padding(.block, 0.35.rem)
+                    padding(.inline, 0.75.rem)
+                    border(0.px, .none, .transparent)
+                    borderRadius(8.px)
+                    background(.transparent)
+                    color(ThemeVars.muted)
+                    fontFamily(ThemeVars.fontSans)
+                    fontSize(0.84.rem)
+                    fontWeight(.medium)
+                    cursor(.pointer)
+                    transition("background-color", 120.ms, .ease)
+                    Hover {
+                        background(ThemeVars.surface2)
+                        color(ThemeVars.fg)
+                    }
+                }
+                Rule(tqTabActive) {
+                    background(ThemeVars.surface)
                     color(ThemeVars.fg)
+                    fontWeight(.semibold)
+                    custom("box-shadow", "0 1px 2px rgba(0,0,0,0.06)")
+                    border(1.px, .solid, ThemeVars.rule)
                 }
-                Rule(tqTimelineCount) {
+                Rule(tqTabCount) {
                     fontFamily(ThemeVars.fontMono)
                     fontSize(0.72.rem)
                     color(ThemeVars.muted)
                     fontVariantNumeric(.tabularNums)
                 }
-                Rule(tqTimelineList) {
+                Rule(tqTableHead) {
                     display(.grid)
-                    gap(6.px)
-                    maxHeight(360.px)
-                    overflow(.y, .auto)
-                    padding(.inlineEnd, 2.px)
+                    custom("grid-template-columns", "3rem 1fr 5.5rem 5.5rem 5.5rem")
+                    alignItems(.center)
+                    padding(.block, 0.5.rem)
+                    padding(.inline, ThemeVars.space4)
+                    border(.blockEnd, 1.px, .solid, ThemeVars.rule)
+                    fontFamily(ThemeVars.fontMono)
+                    fontSize(0.68.rem)
+                    textTransform(.uppercase)
+                    letterSpacing(0.06.em)
+                    color(ThemeVars.muted)
                 }
-                Rule(tqStep) {
+                Rule(tqTableBody) {
+                    maxHeight(340.px)
+                    overflow(.y, .auto)
+                }
+                Rule(tqRow) {
                     custom("appearance", "none")
                     width(100.pct)
                     display(.grid)
-                    custom("grid-template-columns", "2.1rem 1fr auto")
+                    custom("grid-template-columns", "3rem 1fr 5.5rem 5.5rem 5.5rem")
                     alignItems(.center)
-                    gap(ThemeVars.space2)
-                    padding(.block, 0.45.rem)
-                    padding(.inline, 0.6.rem)
-                    border(1.px, .solid, ThemeVars.rule)
-                    borderRadius(9.px)
-                    background(ThemeVars.bg)
+                    padding(.block, 0.55.rem)
+                    padding(.inline, ThemeVars.space4)
+                    border(0.px, .none, .transparent)
+                    border(.blockEnd, 1.px, .solid, ThemeVars.rule)
+                    background(.transparent)
                     color(ThemeVars.fg)
                     textAlign(.left)
                     fontFamily(ThemeVars.fontSans)
-                    transition("background-color", 120.ms, .ease)
-                }
-                Rule(tqStepClickable) {
+                    fontSize(0.86.rem)
                     cursor(.pointer)
+                    transition("background-color", 100.ms, .ease)
                     Hover {
                         background(ThemeVars.surface2)
-                        borderColor(ThemeVars.faint)
                     }
                 }
-                Rule(tqStepActive) {
-                    background(ThemeVars.fg)
-                    color(ThemeVars.bg)
-                    borderColor(ThemeVars.fg)
-                    Hover {
-                        background(ThemeVars.fg)
-                        color(ThemeVars.bg)
-                    }
-                }
-                Rule(tqStepDone) {
-                    opacity(0.55)
+                Rule(tqRowActive) {
                     background(ThemeVars.surface2)
-                }
-                Rule(tqStepGoal) {
-                    borderColor(Vars.tileHomeBg)
-                }
-                Rule(tqStepIdx) {
-                    fontFamily(ThemeVars.fontMono)
-                    fontSize(0.74.rem)
-                    opacity(0.65)
-                    fontVariantNumeric(.tabularNums)
-                }
-                Rule(tqStepDir) {
-                    fontSize(0.84.rem)
                     fontWeight(.semibold)
+                    custom("box-shadow", "inset 3px 0 0 var(--fg)")
                 }
-                Rule(tqStepBadges) {
-                    display(.inlineFlex)
-                    alignItems(.center)
-                    gap(4.px)
-                }
-                Rule(tqBadge) {
-                    fontFamily(ThemeVars.fontMono)
-                    fontSize(0.68.rem)
-                    fontVariantNumeric(.tabularNums)
-                    padding(.block, 0.12.rem)
-                    padding(.inline, 0.4.rem)
-                    borderRadius(5.px)
-                    background(ThemeVars.surface2)
+                Rule(tqRowDone) {
                     color(ThemeVars.muted)
                 }
-                Rule(.class(tqStepActive) >> .class(tqBadge)) {
-                    background(ThemeVars.bg)
-                    color(ThemeVars.fg)
+                Rule(tqRowGoal) {
+                    custom("box-shadow", "inset 3px 0 0 var(--tq-home-bg)")
                 }
-                Rule(tqBadgeZero) {
-                    background(Vars.badgeZeroBg)
-                    color(Vars.badgeZeroFg)
+                Rule(tqColIdx) {
+                    fontFamily(ThemeVars.fontMono)
+                    fontSize(0.76.rem)
+                    color(ThemeVars.muted)
+                    fontVariantNumeric(.tabularNums)
+                }
+                Rule(tqColDir) {
+                    display(.inlineFlex)
+                    alignItems(.center)
+                    gap(0.45.rem)
+                }
+                Rule(tqDot) {
+                    width(6.px)
+                    height(6.px)
+                    borderRadius(999.px)
+                    background(ThemeVars.fg)
+                    display(.inlineBlock)
+                }
+                Rule(tqColNum) {
+                    fontFamily(ThemeVars.fontMono)
+                    fontSize(0.8.rem)
+                    textAlign(.right)
+                    color(ThemeVars.muted)
+                    fontVariantNumeric(.tabularNums)
+                }
+                Rule(tqNumZero) {
+                    color(Vars.zeroInk)
                     fontWeight(.semibold)
                 }
                 Rule(tqEmptyNote) {
+                    display(.block)
                     color(ThemeVars.muted)
-                    fontSize(0.84.rem)
-                    padding(.block, ThemeVars.space2)
+                    fontSize(0.85.rem)
+                    padding(ThemeVars.space4)
+                }
+                Rule(tqSpecProse) {
+                    color(ThemeVars.muted)
+                    fontSize(0.88.rem)
+                    margin(.blockEnd, ThemeVars.space4)
+                    maxWidth(42.rem)
                 }
                 Rule(tqSpecList) {
                     display(.grid)
@@ -438,7 +519,7 @@ enum TaquinTheme {
                     gap(ThemeVars.space4)
                     padding(.blockEnd, ThemeVars.space2)
                     border(.blockEnd, 1.px, .solid, ThemeVars.rule)
-                    fontSize(0.85.rem)
+                    fontSize(0.84.rem)
                 }
                 Rule(tqFooter) {
                     margin(.blockStart, ThemeVars.space6)
@@ -452,7 +533,6 @@ enum TaquinTheme {
                     color(ThemeVars.muted)
                 }
             }
-            // Proper pointer & disabled cursors for all interactive controls
             Layer(.overrides) {
                 Rule(ThemeClasses.button) {
                     cursor(.pointer)
@@ -467,20 +547,29 @@ enum TaquinTheme {
                 }
             }
             Layer(.touch) {
-                Media(.maxWidth(42.rem)) {
-                    Rule(tqTimelines) {
-                        custom("grid-template-columns", "minmax(0, 1fr)")
-                    }
-                }
                 Media(.maxWidth(34.rem)) {
                     Rule(tqMetrics) {
                         custom("grid-template-columns", "repeat(2, minmax(0, 1fr))")
                     }
+                    Rule(tqTableHead) {
+                        custom("grid-template-columns", "2.3rem 1fr 3.2rem 3.2rem 3.2rem")
+                        padding(.inline, ThemeVars.space3)
+                    }
+                    Rule(tqRow) {
+                        custom("grid-template-columns", "2.3rem 1fr 3.2rem 3.2rem 3.2rem")
+                        padding(.inline, ThemeVars.space3)
+                    }
                     Rule(tqTile) {
                         fontSize(2.05.rem)
                     }
-                    Rule(.class(tqBoardW4) >> .class(tqTile)) {
-                        fontSize(1.55.rem)
+                    Rule(.class(tqBoardCompact) >> .class(tqTile)) {
+                        fontSize(1.45.rem)
+                    }
+                    Rule(.class(tqBoardDense) >> .class(tqTile)) {
+                        fontSize(1.0.rem)
+                    }
+                    Rule(.class(tqBoardMicro) >> .class(tqTile)) {
+                        fontSize(0.75.rem)
                     }
                 }
             }

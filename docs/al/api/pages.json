@@ -3,13 +3,13 @@
   "host" : "g-cqd.github.io",
   "pages" : [
     {
-      "description" : "Pure WebAssembly Taquin puzzle compiled from formally verified al, built with Esperluette and Ampersand.",
+      "description" : "Play and solve the 1874 sliding puzzle (3×3 to 10×10) with an optimal IDA* solver compiled from al to WebAssembly.",
       "markdownPath" : "/index.md",
       "markdownUrl" : "https://g-cqd.github.io/Taquin/al/index.md",
       "path" : "/",
-      "title" : "Taquin — al & WebAssembly",
+      "title" : "Taquin — Jeu de Taquin",
       "url" : "https://g-cqd.github.io/Taquin/al/"
     }
   ],
-  "site" : "Taquin — al & WebAssembly"
+  "site" : "Taquin"
 }

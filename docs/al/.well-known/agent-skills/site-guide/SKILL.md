@@ -1,9 +1,9 @@
 ---
 name: site-guide
-description: Read pages from Taquin — al & WebAssembly as Markdown or query its read-only MCP endpoint.
+description: Read pages from Taquin as Markdown or query its read-only MCP endpoint.
 ---
 
-# Taquin — al & WebAssembly Agent Guide
+# Taquin Agent Guide
 
 ## Markdown Content Negotiation
 

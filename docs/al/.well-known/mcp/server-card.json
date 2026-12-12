@@ -15,7 +15,7 @@
       "listChanged" : false
     }
   },
-  "description" : "Pure WebAssembly Taquin sliding puzzle compiled from formally verified al, built with Esperluette and Ampersand.",
+  "description" : "Interactive N×N Jeu de Taquin (15-puzzle) with optimal IDA* solving compiled from al to WebAssembly.",
   "protocolVersion" : "2025-03-26",
   "serverInfo" : {
     "name" : "g-cqd-github-io",

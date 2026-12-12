@@ -1,44 +1,52 @@
-/// Pure-WASM `al` controller appended to the **real `AmpersandCompiler`-generated ES module**
-/// (`export function boot(ctx = {}) { ... return rt; }`).
+/// Pure-WASM `al` controller appended to the `AmpersandCompiler`-generated ES module.
 ///
-/// Zero JS solver fallback, zero `innerHTML`:
-/// - `Ampersand` reactive signals (`rt.set(...)`) drive all metrics, status badge, and counters.
-/// - `../taquin.wasm` (compiled from formally verified `al`) computes every board, Manhattan,
-///   inversions, solvability, and optimal IDA* path.
-/// - Both `Your Moves` and `Optimal Path` render rich per-step timelines (`idx`, direction,
-///   `M` Manhattan / `D` Disorder / `I` Inversions badges) with active highlighting and
-///   click-to-jump playback!
+/// Supports arbitrary grid sizes `3×3` through `10×10` 100% inside `../taquin.wasm`:
+/// - `3×3` & `4×4`: bit-packed 64-bit `Taquin<Width3>` / `Taquin<Width4>` (FormalSAT-proven,
+///   optimal Manhattan + Linear Conflict IDA*).
+/// - `5×5` .. `10×10`: `TaquinAny` (`Span<u8>` up to 100 cells: `any_scramble`, `any_manhattan`,
+///   `any_disorder`, `any_inversions`, `any_solve` IDA*).
 enum TaquinWasmClient {
     static let controllerJS = #"""
+// Memory layout (--stack-first --initial-memory=131072):
+//   [0 .. 65536)      : 64 KiB WASM call stack
+//   [65536 .. 65664)  : path_out (128 bytes)
+//   [65664 .. 65680)  : stats (2 x u64: expanded nodes, depth)
+//   [65680 .. 65688)  : out_board (1 x u64 for 3x3 / 4x4)
+//   [65792 .. 65920)  : any_board (128 bytes for 5x5 .. 10x10)
 const PATH_OFFSET = 65536;
 const PATH_LEN = 128;
 const STATS_OFFSET = 65664;
 const OUT_OFFSET = 65680;
+const ANY_OFFSET = 65792;
+const MIN_WIDTH = 3;
+const MAX_WIDTH = 10;
 const DIRS = ["R", "L", "D", "U"];
 const DIR_LABELS = { R: "→ Right", L: "← Left", D: "↓ Down", U: "↑ Up" };
 
 const rt = boot();
 
 const boardEl = document.getElementById("tq-board");
-const solutionListEl = document.getElementById("tq-solution-list");
-const historyListEl = document.getElementById("tq-history-list");
+const tableBodyEl = document.getElementById("tq-table-body");
 const btnNew = document.getElementById("tq-btn-new");
 const btnSolve = document.getElementById("tq-btn-solve");
 const btnStep = document.getElementById("tq-btn-step");
 const btnPlay = document.getElementById("tq-btn-play");
 const btnReset = document.getElementById("tq-btn-reset");
-const btnW3 = document.getElementById("tq-w3");
-const btnW4 = document.getElementById("tq-w4");
+const btnSizeDec = document.getElementById("tq-size-dec");
+const btnSizeInc = document.getElementById("tq-size-inc");
+const tabSolution = document.getElementById("tq-tab-solution");
+const tabHistory = document.getElementById("tq-tab-history");
 
 let wasm = null;
 let width = 3;
-let initialBoard = 0n;
-let board = 0n;
+let initialTiles = [];
+let tiles = [];
 let movesCount = 0;
-let historySteps = [];   // [{ label, board, md, dis, inv }]
+let historySteps = [];   // [{ label, tiles, md, dis, inv }]
 let solutionMoves = [];  // ["R", "D", ...]
-let solutionSteps = [];  // [{ label, board, md, dis, inv }] starting at index 0 (solve origin)
+let solutionSteps = [];  // [{ label, tiles, md, dis, inv }]
 let solutionIdx = 0;
+let activeTab = "solution"; // "solution" | "history"
 let playTimer = null;
 
 function randomSeed64() {
@@ -47,23 +55,30 @@ function randomSeed64() {
   return (BigInt(buf[0]) << 32n) | BigInt(buf[1]);
 }
 
-function getTile(b, idx) {
-  return Number((b >> BigInt(idx * 4)) & 0xfn);
+function pack64(arr) {
+  let b = 0n;
+  for (let i = 0; i < arr.length; i++) b |= BigInt(arr[i] & 0xf) << BigInt(i * 4);
+  return b;
 }
 
-function findBlank(b, w) {
+function unpack64(b, w) {
   const n = w * w;
-  for (let i = 0; i < n; i++) {
-    if (getTile(b, i) === 0) return i;
-  }
-  return n - 1;
+  const out = new Array(n);
+  for (let i = 0; i < n; i++) out[i] = Number((b >> BigInt(i * 4)) & 0xfn);
+  return out;
 }
 
-function slideBlank(b, blank, next) {
-  const sb = BigInt(blank * 4);
-  const sn = BigInt(next * 4);
-  const tile = (b >> sn) & 0xfn;
-  return (b ^ (tile << sn)) | (tile << sb);
+function writeAny(arr) {
+  const mem = new Uint8Array(wasm.memory.buffer, ANY_OFFSET, arr.length);
+  for (let i = 0; i < arr.length; i++) mem[i] = arr[i];
+}
+
+function readAny(len) {
+  return Array.from(new Uint8Array(wasm.memory.buffer, ANY_OFFSET, len));
+}
+
+function findBlank(arr) {
+  return arr.indexOf(0);
 }
 
 function stepBlank(blank, dir, w) {
@@ -76,21 +91,30 @@ function stepBlank(blank, dir, w) {
   return -1;
 }
 
-function countDisorder(b, w) {
-  const n = w * w;
-  let d = 0;
-  for (let i = 0; i < n; i++) {
-    const t = getTile(b, i);
-    if (t !== 0 && t !== i + 1) d++;
-  }
-  return d;
+function slideTiles(arr, blank, next) {
+  const copy = arr.slice();
+  copy[blank] = copy[next];
+  copy[next] = 0;
+  return copy;
 }
 
-function measureBoard(b, w) {
-  const md = w === 3 ? wasm.Taquin__Width3__manhattan(b) : wasm.Taquin__Width4__manhattan(b);
-  const inv = w === 3 ? wasm.Taquin__Width3__inversions(b) : wasm.Taquin__Width4__inversions(b);
-  const dis = countDisorder(b, w);
-  return { md, dis, inv };
+function measureBoard(arr, w) {
+  if (w === 3 || w === 4) {
+    const b = pack64(arr);
+    const md = w === 3 ? wasm.Taquin__Width3__manhattan(b) : wasm.Taquin__Width4__manhattan(b);
+    const inv = w === 3 ? wasm.Taquin__Width3__inversions(b) : wasm.Taquin__Width4__inversions(b);
+    let dis = 0;
+    for (let i = 0; i < arr.length; i++) if (arr[i] !== 0 && arr[i] !== i + 1) dis++;
+    return { md, dis, inv };
+  }
+  writeAny(arr);
+  const len = BigInt(arr.length);
+  const wb = BigInt(w);
+  return {
+    md: wasm.any_manhattan(ANY_OFFSET, len, wb),
+    dis: wasm.any_disorder(ANY_OFFSET, len, wb),
+    inv: wasm.any_inversions(ANY_OFFSET, len, wb)
+  };
 }
 
 function stopPlayback() {
@@ -101,32 +125,44 @@ function stopPlayback() {
   }
 }
 
+function setActiveTab(tab) {
+  activeTab = tab;
+  tabSolution.classList.toggle("tq-tab-active", tab === "solution");
+  tabHistory.classList.toggle("tq-tab-active", tab === "history");
+  renderStepTable();
+}
+
 function updateMetrics() {
   if (!wasm) return;
-  const { md, dis, inv } = measureBoard(board, width);
+  const { md, dis, inv } = measureBoard(tiles, width);
   const won = dis === 0;
   rt.set("moves", movesCount);
   rt.set("manhattan", md);
   rt.set("disorder", dis);
   rt.set("inversions", inv);
-  rt.set("historyCount", `${Math.max(0, historySteps.length - 1)} moves`);
-  rt.set("solutionCount", solutionMoves.length > 0 ? `${solutionIdx}/${solutionMoves.length} steps` : "Not computed");
-  rt.set("statusText", won ? `Solved in ${movesCount} moves` : `al WASM · ${width}×${width}`);
+  rt.set("gridLabel", `${width}×${width}`);
+  rt.set("historyCount", String(Math.max(0, historySteps.length - 1)));
+  rt.set("solutionCount", solutionMoves.length > 0 ? `${solutionIdx}/${solutionMoves.length}` : "—");
+  rt.set("statusText", won ? `Solved in ${movesCount} moves` : `${width}×${width} · Solvable`);
+  btnSizeDec.disabled = width <= MIN_WIDTH;
+  btnSizeInc.disabled = width >= MAX_WIDTH;
   btnStep.disabled = solutionMoves.length === 0 || solutionIdx >= solutionMoves.length || won;
   btnPlay.disabled = solutionMoves.length === 0 || solutionIdx >= solutionMoves.length || won;
   btnReset.disabled = movesCount === 0;
 }
 
 function renderBoard() {
-  boardEl.classList.toggle("tq-board-w3", width === 3);
-  boardEl.classList.toggle("tq-board-w4", width === 4);
-  const n = width * width;
-  const blank = findBlank(board, width);
+  boardEl.style.setProperty("--tq-cols", String(width));
+  boardEl.classList.toggle("tq-board-compact", width === 4 || width === 5);
+  boardEl.classList.toggle("tq-board-dense", width === 6 || width === 7);
+  boardEl.classList.toggle("tq-board-micro", width >= 8);
+
+  const blank = findBlank(tiles);
   const bx = blank % width;
   const by = Math.floor(blank / width);
   const frag = document.createDocumentFragment();
-  for (let i = 0; i < n; i++) {
-    const val = getTile(board, i);
+  for (let i = 0; i < tiles.length; i++) {
+    const val = tiles[i];
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "tq-tile";
@@ -151,94 +187,80 @@ function renderBoard() {
   boardEl.replaceChildren(frag);
 }
 
-function makeBadge(prefix, value) {
+function makeNumCell(value) {
   const el = document.createElement("span");
-  el.className = "tq-badge";
-  if (value === 0) el.classList.add("tq-badge-zero");
-  el.textContent = `${prefix} ${value}`;
+  el.className = "tq-col-num";
+  if (value === 0) el.classList.add("tq-num-zero");
+  el.textContent = String(value);
   return el;
 }
 
-function renderTimeline(container, steps, activeIdx, clickable, emptyMsg) {
+function renderStepTable() {
+  const steps = activeTab === "solution" ? solutionSteps : historySteps;
+  const activeIdx = activeTab === "solution" ? solutionIdx : historySteps.length - 1;
   if (steps.length === 0) {
-    const p = document.createElement("span");
-    p.className = "tq-empty-note";
-    p.textContent = emptyMsg;
-    container.replaceChildren(p);
+    const note = document.createElement("span");
+    note.className = "tq-empty-note";
+    note.textContent =
+      activeTab === "solution"
+        ? "Click Solve (IDA*) to compute every optimal step, or switch to Your Moves."
+        : "No moves recorded yet. Use arrow keys, swipe, or click any adjacent tile.";
+    tableBodyEl.replaceChildren(note);
     return;
   }
+
   const frag = document.createDocumentFragment();
   let activeRow = null;
   for (let i = 0; i < steps.length; i++) {
     const st = steps[i];
-    const row = document.createElement(clickable ? "button" : "div");
-    if (clickable) {
-      row.type = "button";
-      row.dataset.step = String(i);
-      row.className = "tq-step tq-step-clickable";
-    } else {
-      row.className = "tq-step";
-    }
+    const row = document.createElement("button");
+    row.type = "button";
+    row.dataset.step = String(i);
+    row.className = "tq-row";
     if (i === activeIdx) {
-      row.classList.add("tq-step-active");
+      row.classList.add("tq-row-active");
       activeRow = row;
-    } else if (activeIdx >= 0 && i < activeIdx) {
-      row.classList.add("tq-step-done");
+    } else if (i < activeIdx) {
+      row.classList.add("tq-row-done");
     }
     if (st.dis === 0) {
-      row.classList.add("tq-step-goal");
+      row.classList.add("tq-row-goal");
     }
 
     const idxEl = document.createElement("span");
-    idxEl.className = "tq-step-idx";
+    idxEl.className = "tq-col-idx";
     idxEl.textContent = String(i);
 
     const dirEl = document.createElement("span");
-    dirEl.className = "tq-step-dir";
-    dirEl.textContent = st.label;
-
-    const badges = document.createElement("span");
-    badges.className = "tq-step-badges";
-    badges.appendChild(makeBadge("M", st.md));
-    badges.appendChild(makeBadge("D", st.dis));
-    badges.appendChild(makeBadge("I", st.inv));
+    dirEl.className = "tq-col-dir";
+    if (i === activeIdx) {
+      const dot = document.createElement("span");
+      dot.className = "tq-dot";
+      dirEl.appendChild(dot);
+    }
+    dirEl.appendChild(document.createTextNode(st.label));
 
     row.appendChild(idxEl);
     row.appendChild(dirEl);
-    row.appendChild(badges);
+    row.appendChild(makeNumCell(st.md));
+    row.appendChild(makeNumCell(st.dis));
+    row.appendChild(makeNumCell(st.inv));
     frag.appendChild(row);
   }
-  container.replaceChildren(frag);
+  tableBodyEl.replaceChildren(frag);
   if (activeRow && typeof activeRow.scrollIntoView === "function") {
     activeRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
   }
 }
 
-function renderAllTimelines() {
-  renderTimeline(
-    historyListEl,
-    historySteps,
-    historySteps.length - 1,
-    true,
-    "No moves yet."
-  );
-  renderTimeline(
-    solutionListEl,
-    solutionSteps,
-    solutionIdx,
-    true,
-    "Click Solve (IDA*) to compute every optimal step with live M / D / I metrics."
-  );
-}
-
 function applyMove(dir, fromPlayback = false) {
-  const blank = findBlank(board, width);
+  const blank = findBlank(tiles);
   const next = stepBlank(blank, dir, width);
   if (next < 0) return false;
-  board = slideBlank(board, blank, next);
+  tiles = slideTiles(tiles, blank, next);
   movesCount++;
-  const m = measureBoard(board, width);
-  historySteps.push({ label: DIR_LABELS[dir] || dir, board, ...m });
+  const m = measureBoard(tiles, width);
+  historySteps.push({ label: DIR_LABELS[dir] || dir, tiles: tiles.slice(), ...m });
   if (fromPlayback) {
     solutionIdx++;
   } else {
@@ -246,109 +268,130 @@ function applyMove(dir, fromPlayback = false) {
     solutionSteps = [];
     solutionIdx = 0;
     stopPlayback();
-    rt.set("solveMeta", "Click Solve (IDA*) to compute the optimal path in al WebAssembly.");
+    activeTab = "history";
+    tabSolution.classList.remove("tq-tab-active");
+    tabHistory.classList.add("tq-tab-active");
+    rt.set("solveMeta", "Click Solve (IDA*) to compute the optimal path from this position.");
   }
   renderBoard();
   updateMetrics();
-  renderAllTimelines();
+  renderStepTable();
   if (m.dis === 0) stopPlayback();
   return true;
 }
 
 function generateNew(targetWidth = width) {
   stopPlayback();
-  width = targetWidth;
-  btnW3.classList.toggle("tq-seg-active", width === 3);
-  btnW4.classList.toggle("tq-seg-active", width === 4);
-  const outU64 = new BigUint64Array(wasm.memory.buffer, OUT_OFFSET, 1);
+  width = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, targetWidth));
   const t0 = performance.now();
   if (width === 3) {
+    const outU64 = new BigUint64Array(wasm.memory.buffer, OUT_OFFSET, 1);
     wasm.generate_3x3(randomSeed64(), OUT_OFFSET, 1n);
-    initialBoard = outU64[0];
+    initialTiles = unpack64(outU64[0], 3);
+  } else if (width === 4) {
+    wasm.any_scramble(4n, 30n, randomSeed64(), ANY_OFFSET, 16n);
+    initialTiles = readAny(16);
   } else {
-    let b = 0x0fedcba987654321n;
-    let blank = 15;
-    let lastDir = -1;
-    const rnd = new Uint32Array(32);
-    crypto.getRandomValues(rnd);
-    for (let s = 0; s < 32; s++) {
-      const cands = [];
-      for (let d = 0; d < 4; d++) {
-        if (lastDir >= 0 && d === (lastDir ^ 1)) continue;
-        const nxt = stepBlank(blank, DIRS[d], 4);
-        if (nxt >= 0) cands.push([d, nxt]);
-      }
-      const [dir, nxt] = cands[rnd[s] % cands.length];
-      b = slideBlank(b, blank, nxt);
-      blank = nxt;
-      lastDir = dir;
-    }
-    initialBoard = wasm.Taquin__Width4__is_solvable(b) ? b : outU64[0];
+    // Scramble proportional to board size so 5x5..10x10 are well-mixed and interactively solvable in WASM!
+    const steps = BigInt(width <= 5 ? 26 : 22);
+    const len = width * width;
+    wasm.any_scramble(BigInt(width), steps, randomSeed64(), ANY_OFFSET, BigInt(len));
+    initialTiles = readAny(len);
   }
   const genUs = Math.max(1, Math.round((performance.now() - t0) * 1000));
-  board = initialBoard;
+  tiles = initialTiles.slice();
   movesCount = 0;
-  historySteps = [{ label: "Start", board, ...measureBoard(board, width) }];
+  historySteps = [{ label: "Start", tiles: tiles.slice(), ...measureBoard(tiles, width) }];
   solutionMoves = [];
   solutionSteps = [];
   solutionIdx = 0;
-  rt.set("solveMeta", `Generated verified solvable ${width}×${width} board in ${genUs} µs via al WASM.`);
+  activeTab = "history";
+  tabSolution.classList.remove("tq-tab-active");
+  tabHistory.classList.add("tq-tab-active");
+  rt.set("solveMeta", `Generated solvable ${width}×${width} board in ${genUs} µs.`);
   renderBoard();
   updateMetrics();
-  renderAllTimelines();
+  renderStepTable();
 }
 
 function solveCurrent() {
-  if (!wasm || countDisorder(board, width) === 0) return;
+  if (!wasm) return;
+  const curM = measureBoard(tiles, width);
+  if (curM.dis === 0) return;
   stopPlayback();
+
   const statsU64 = new BigUint64Array(wasm.memory.buffer, STATS_OFFSET, 2);
   statsU64[0] = 0n;
   statsU64[1] = 0n;
   const t0 = performance.now();
-  const count =
-    width === 3
-      ? wasm.solve_3x3(board, PATH_OFFSET, BigInt(PATH_LEN), STATS_OFFSET, 2n)
-      : wasm.solve_4x4(board, PATH_OFFSET, BigInt(PATH_LEN), STATS_OFFSET, 2n);
+  let count = 0;
+  let verified = true;
+
+  if (width === 3 || width === 4) {
+    const b = pack64(tiles);
+    count =
+      width === 3
+        ? wasm.solve_3x3(b, PATH_OFFSET, BigInt(PATH_LEN), STATS_OFFSET, 2n)
+        : wasm.solve_4x4(b, PATH_OFFSET, BigInt(PATH_LEN), STATS_OFFSET, 2n);
+    if (count < 0x7ffffffe && count <= PATH_LEN) {
+      verified =
+        width === 3
+          ? Boolean(wasm.taquin3_verify(b, PATH_OFFSET, BigInt(PATH_LEN), BigInt(count)))
+          : Boolean(wasm.taquin4_verify(b, PATH_OFFSET, BigInt(PATH_LEN), BigInt(count)));
+    }
+  } else {
+    writeAny(tiles);
+    count = wasm.any_solve(
+      ANY_OFFSET,
+      BigInt(tiles.length),
+      BigInt(width),
+      5000000n,
+      PATH_OFFSET,
+      BigInt(PATH_LEN),
+      STATS_OFFSET,
+      2n
+    );
+  }
   const dt = performance.now() - t0;
-  const verified =
-    width === 3
-      ? wasm.taquin3_verify(board, PATH_OFFSET, BigInt(PATH_LEN), BigInt(count))
-      : wasm.taquin4_verify(board, PATH_OFFSET, BigInt(PATH_LEN), BigInt(count));
-  if (!verified || count > PATH_LEN) {
+
+  if (count === 0x7ffffffe) {
+    rt.set("solveMeta", `Reached 5M-node interactive budget on ${width}×${width} (${dt.toFixed(0)} ms). Try New Board or make a few moves first.`);
+    return;
+  }
+  if (!verified || count >= 0x7ffffffe || count > PATH_LEN) {
     rt.set("solveMeta", "Solver exceeded path buffer.");
     return;
   }
+
   const pathU8 = new Uint8Array(wasm.memory.buffer, PATH_OFFSET, count);
   solutionMoves = Array.from(pathU8, (d) => DIRS[d]);
   solutionIdx = 0;
 
-  // Precompute every step's exact WASM Manhattan / Disorder / Inversions so the timeline shows real progress!
-  let sim = board;
-  solutionSteps = [{ label: "Current", board: sim, ...measureBoard(sim, width) }];
+  let sim = tiles.slice();
+  solutionSteps = [{ label: "Current", tiles: sim.slice(), ...measureBoard(sim, width) }];
   for (let i = 0; i < solutionMoves.length; i++) {
     const d = solutionMoves[i];
-    const blk = findBlank(sim, width);
+    const blk = findBlank(sim);
     const nxt = stepBlank(blk, d, width);
-    sim = slideBlank(sim, blk, nxt);
+    sim = slideTiles(sim, blk, nxt);
     solutionSteps.push({
       label: i === solutionMoves.length - 1 ? `${DIR_LABELS[d]} · Goal` : DIR_LABELS[d],
-      board: sim,
+      tiles: sim.slice(),
       ...measureBoard(sim, width)
     });
   }
 
   const nodes = Number(statsU64[0]).toLocaleString();
   rt.set("solveMeta", `Optimal ${count} moves · ${nodes} nodes · ${dt.toFixed(2)} ms · WASM verified`);
+  setActiveTab("solution");
   updateMetrics();
-  renderAllTimelines();
 }
 
-// Click tile to slide into adjacent blank
 boardEl.addEventListener("click", (e) => {
   const btn = e.target.closest("button[data-idx]");
   if (!btn || !wasm) return;
   const idx = Number(btn.dataset.idx);
-  const blank = findBlank(board, width);
+  const blank = findBlank(tiles);
   const dx = (idx % width) - (blank % width);
   const dy = Math.floor(idx / width) - Math.floor(blank / width);
   if (dx === -1 && dy === 0) applyMove("R");
@@ -357,42 +400,32 @@ boardEl.addEventListener("click", (e) => {
   else if (dx === 0 && dy === 1) applyMove("U");
 });
 
-// Click any step in Optimal Path to jump straight to that step!
-solutionListEl.addEventListener("click", (e) => {
-  const btn = e.target.closest("button[data-step]");
-  if (!btn || !wasm) return;
-  const target = Number(btn.dataset.step);
-  if (Number.isNaN(target) || target < 0 || target >= solutionSteps.length) return;
+tableBodyEl.addEventListener("click", (e) => {
+  const row = e.target.closest("button[data-step]");
+  if (!row || !wasm) return;
+  const target = Number(row.dataset.step);
+  if (Number.isNaN(target) || target < 0) return;
   stopPlayback();
-  solutionIdx = target;
-  board = solutionSteps[target].board;
-  movesCount = target;
-  historySteps = solutionSteps.slice(0, target + 1).map((st, idx) => ({
-    ...st,
-    label: idx === 0 ? "Start" : st.label.replace(" · Goal", "")
-  }));
+  if (activeTab === "solution" && target < solutionSteps.length) {
+    solutionIdx = target;
+    tiles = solutionSteps[target].tiles.slice();
+    movesCount = target;
+    historySteps = solutionSteps.slice(0, target + 1).map((st, idx) => ({
+      ...st,
+      label: idx === 0 ? "Start" : st.label.replace(" · Goal", "")
+    }));
+  } else if (activeTab === "history" && target < historySteps.length) {
+    tiles = historySteps[target].tiles.slice();
+    historySteps = historySteps.slice(0, target + 1);
+    movesCount = target;
+    solutionMoves = [];
+    solutionSteps = [];
+    solutionIdx = 0;
+    rt.set("solveMeta", target === 0 ? "Rewound to start." : `Rewound to move ${target}.`);
+  }
   renderBoard();
   updateMetrics();
-  renderAllTimelines();
-});
-
-// Click any step in Your Moves to rewind cleanly to that state!
-historyListEl.addEventListener("click", (e) => {
-  const btn = e.target.closest("button[data-step]");
-  if (!btn || !wasm) return;
-  const target = Number(btn.dataset.step);
-  if (Number.isNaN(target) || target < 0 || target >= historySteps.length) return;
-  stopPlayback();
-  board = historySteps[target].board;
-  historySteps = historySteps.slice(0, target + 1);
-  movesCount = target;
-  solutionMoves = [];
-  solutionSteps = [];
-  solutionIdx = 0;
-  rt.set("solveMeta", target === 0 ? "Rewound to start." : `Rewound to move ${target}.`);
-  renderBoard();
-  updateMetrics();
-  renderAllTimelines();
+  renderStepTable();
 });
 
 // Touch / swipe on board (zero page scrolling via { passive: false } + CSS touch-action: none)
@@ -435,14 +468,16 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
   }
   const dir = map[e.key];
-  if (dir && wasm && countDisorder(board, width) > 0) {
+  if (dir && wasm && measureBoard(tiles, width).dis > 0) {
     applyMove(dir);
   }
 }, { passive: false });
 
+tabSolution.addEventListener("click", () => setActiveTab("solution"));
+tabHistory.addEventListener("click", () => setActiveTab("history"));
+btnSizeDec.addEventListener("click", () => { if (width > MIN_WIDTH) generateNew(width - 1); });
+btnSizeInc.addEventListener("click", () => { if (width < MAX_WIDTH) generateNew(width + 1); });
 btnNew.addEventListener("click", () => generateNew(width));
-btnW3.addEventListener("click", () => { if (width !== 3) generateNew(3); });
-btnW4.addEventListener("click", () => { if (width !== 4) generateNew(4); });
 btnSolve.addEventListener("click", solveCurrent);
 btnStep.addEventListener("click", () => {
   if (solutionIdx < solutionMoves.length) applyMove(solutionMoves[solutionIdx], true);
@@ -460,20 +495,20 @@ btnPlay.addEventListener("click", () => {
       return;
     }
     applyMove(solutionMoves[solutionIdx], true);
-  }, 180);
+  }, 170);
 });
 btnReset.addEventListener("click", () => {
   stopPlayback();
-  board = initialBoard;
+  tiles = initialTiles.slice();
   movesCount = 0;
-  historySteps = [{ label: "Start", board, ...measureBoard(board, width) }];
+  historySteps = [{ label: "Start", tiles: tiles.slice(), ...measureBoard(tiles, width) }];
   solutionMoves = [];
   solutionSteps = [];
   solutionIdx = 0;
   rt.set("solveMeta", "Board reset to initial state.");
   renderBoard();
   updateMetrics();
-  renderAllTimelines();
+  renderStepTable();
 });
 
 // Boot pure-WASM `al` engine

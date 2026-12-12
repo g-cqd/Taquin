@@ -1,17 +1,35 @@
-// WebAssembly backend compiled directly from `al` (wasm/taquin_board.al + wasm/taquin_solver.al).
-// Memory layout (--stack-first --initial-memory=131072):
-//   [0 .. 65536)      : 64 KiB WASM call stack
-//   [65536 .. 65664)  : path_out (128 bytes)
-//   [65664 .. 65680)  : stats (2 x u64: expanded nodes, solution depth)
-//   [65680 .. 65688)  : out_board (1 x u64)
+// WebAssembly backend compiled directly from `al`
+// (taquin_board.al + taquin_solver.al + taquin_any.al + taquin_constructive.al + taquin_wd.al).
+// Memory layout (--stack-first --initial-memory=1572864, 24 pages = 1.5 MiB):
+//   [0 .. 65536)         : 64 KiB WASM call stack
+//   [65536 .. 69632)     : path_out (4096 bytes)
+//   [69632 .. 69648)     : stats (2 x u64: expanded nodes, depth)
+//   [69664 .. 69672)     : out_board (1 x u64)
+//   [70000 .. 70128)     : any_board (128 bytes)
+//   [70256 .. 70768)     : constructive scratch (512 bytes)
+//   [71024 .. 71152)     : sub_path (128 bytes)
+//   [71296 .. 71312)     : sub_stats (2 x u64)
+//   [163840 .. 1460016)  : 24,964-state Walking Distance BFS tables (built in ~1.6 ms on boot)
 (function (global) {
 	const PATH_OFFSET = 65536;
-	const PATH_LEN = 128;
-	const STATS_OFFSET = 65664;
-	const OUT_OFFSET = 65680;
+	const PATH_LEN = 4096;
+	const STATS_OFFSET = 69632;
+	const OUT_OFFSET = 69664;
+	const ANY_OFFSET = 70000;
+	const SCRATCH_OFFSET = 70256;
+	const SUB_PATH_OFFSET = 71024;
+	const SUB_STATS_OFFSET = 71296;
+	const HT_KEYS_OFFSET = 163840;
+	const HT_IDS_OFFSET = 688128;
+	const QUEUE_OFFSET = 819200;
+	const WD_DIST_OFFSET = 1024000;
+	const WD_LINK_OFFSET = 1056768;
+	const WD_CNT_OFFSET = 1460000;
+	const WD_MAX_NODES = 6000000n;
 	const DIRS = ["R", "L", "D", "U"];
 
 	let exportsObj = null;
+	let wdReady = false;
 	let readyPromise = null;
 
 	function randomSeed64() {
@@ -42,6 +60,22 @@
 		return seq;
 	}
 
+	function initWalkingDistance() {
+		if (!exportsObj || typeof exportsObj.wd_init !== "function") {
+			wdReady = false;
+			return;
+		}
+		const states = exportsObj.wd_init(
+			HT_KEYS_OFFSET, 65536n,
+			HT_IDS_OFFSET, 65536n,
+			QUEUE_OFFSET, 25000n,
+			WD_DIST_OFFSET, 25000n,
+			WD_LINK_OFFSET, 200000n,
+			WD_CNT_OFFSET, 2n
+		);
+		wdReady = states === 24964;
+	}
+
 	function load(wasmUrl = "taquin.wasm") {
 		if (readyPromise) {
 			return readyPromise;
@@ -59,9 +93,11 @@
 				const bytes = await resp.arrayBuffer();
 				const { instance } = await WebAssembly.instantiate(bytes, {});
 				exportsObj = instance.exports;
+				initWalkingDistance();
 				return true;
 			} catch (_err) {
 				exportsObj = null;
+				wdReady = false;
 				return false;
 			}
 		})();
@@ -71,6 +107,7 @@
 	function initFromBytes(bytes) {
 		return WebAssembly.instantiate(bytes, {}).then(({ instance }) => {
 			exportsObj = instance.exports;
+			initWalkingDistance();
 			return true;
 		});
 	}
@@ -82,7 +119,7 @@
 		if (width === undefined) {
 			return true;
 		}
-		return width === 3 || width === 4;
+		return width >= 3 && width <= 10;
 	}
 
 	function generate(width, seed = undefined) {
@@ -90,37 +127,80 @@
 			return null;
 		}
 		const s = seed !== undefined ? BigInt(seed) : randomSeed64();
-		const outU64 = new BigUint64Array(exportsObj.memory.buffer, OUT_OFFSET, 1);
 		if (width === 3) {
+			const outU64 = new BigUint64Array(exportsObj.memory.buffer, OUT_OFFSET, 1);
 			exportsObj.generate_3x3(s, OUT_OFFSET, 1n);
-		} else {
-			exportsObj.generate_4x4(s, OUT_OFFSET, 1n);
+			return unpack(outU64[0], 3);
 		}
-		return unpack(outU64[0], width);
+		if (width === 4 && typeof exportsObj.generate_4x4_fast === "function") {
+			const outU64 = new BigUint64Array(exportsObj.memory.buffer, OUT_OFFSET, 1);
+			exportsObj.generate_4x4_fast(s, OUT_OFFSET, 1n);
+			return unpack(outU64[0], 4);
+		}
+		const len = width * width;
+		exportsObj.any_generate(BigInt(width), s, ANY_OFFSET, BigInt(len));
+		return Array.from(new Uint8Array(exportsObj.memory.buffer, ANY_OFFSET, len));
 	}
 
 	function solve(sequence, width) {
 		if (!isReady(width)) {
 			return null;
 		}
-		const board = pack(sequence);
 		const statsU64 = new BigUint64Array(exportsObj.memory.buffer, STATS_OFFSET, 2);
 		statsU64[0] = 0n;
 		statsU64[1] = 0n;
+		let moveCount = 0;
 
-		const moveCount =
-			width === 3
-				? exportsObj.solve_3x3(board, PATH_OFFSET, BigInt(PATH_LEN), STATS_OFFSET, 2n)
-				: exportsObj.solve_4x4(board, PATH_OFFSET, BigInt(PATH_LEN), STATS_OFFSET, 2n);
-
-		if (moveCount >= 0x7fffffff || moveCount > PATH_LEN) {
-			return null;
+		if (width === 3) {
+			const board = pack(sequence);
+			moveCount = exportsObj.solve_3x3(board, PATH_OFFSET, 128n, STATS_OFFSET, 2n);
+			if (moveCount >= 0x7ffffffe || moveCount > 128) {
+				return null;
+			}
+			if (!exportsObj.taquin3_verify(board, PATH_OFFSET, 128n, BigInt(moveCount))) {
+				return null;
+			}
+		} else if (width === 4 && wdReady) {
+			const board = pack(sequence);
+			moveCount = exportsObj.solve_4x4_wd(
+				board, WD_MAX_NODES,
+				HT_KEYS_OFFSET, 65536n,
+				HT_IDS_OFFSET, 65536n,
+				WD_DIST_OFFSET, 25000n,
+				WD_LINK_OFFSET, 200000n,
+				PATH_OFFSET, 128n,
+				STATS_OFFSET, 2n
+			);
+			if (moveCount < 0x7ffffffe && moveCount <= 128) {
+				if (!exportsObj.taquin4_verify(board, PATH_OFFSET, 128n, BigInt(moveCount))) {
+					return null;
+				}
+			} else {
+				const mem = new Uint8Array(exportsObj.memory.buffer, ANY_OFFSET, sequence.length);
+				for (let i = 0; i < sequence.length; i++) mem[i] = sequence[i];
+				moveCount = exportsObj.any_solve_constructive(
+					ANY_OFFSET, BigInt(sequence.length), 4n,
+					SCRATCH_OFFSET, 512n,
+					SUB_PATH_OFFSET, 128n,
+					SUB_STATS_OFFSET, 2n,
+					PATH_OFFSET, BigInt(PATH_LEN),
+					STATS_OFFSET, 2n
+				);
+			}
+		} else {
+			const mem = new Uint8Array(exportsObj.memory.buffer, ANY_OFFSET, sequence.length);
+			for (let i = 0; i < sequence.length; i++) mem[i] = sequence[i];
+			moveCount = exportsObj.any_solve_constructive(
+				ANY_OFFSET, BigInt(sequence.length), BigInt(width),
+				SCRATCH_OFFSET, 512n,
+				SUB_PATH_OFFSET, 128n,
+				SUB_STATS_OFFSET, 2n,
+				PATH_OFFSET, BigInt(PATH_LEN),
+				STATS_OFFSET, 2n
+			);
 		}
-		const verified =
-			width === 3
-				? exportsObj.taquin3_verify(board, PATH_OFFSET, BigInt(PATH_LEN), BigInt(moveCount))
-				: exportsObj.taquin4_verify(board, PATH_OFFSET, BigInt(PATH_LEN), BigInt(moveCount));
-		if (!verified) {
+
+		if (moveCount >= 0x7ffffffe || moveCount > PATH_LEN) {
 			return null;
 		}
 		const pathU8 = new Uint8Array(exportsObj.memory.buffer, PATH_OFFSET, moveCount);

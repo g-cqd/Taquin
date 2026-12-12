@@ -171,7 +171,7 @@ struct TaquinHomePage: Page {
                                 .type("button")
                             ) { "New Board" }
                             button(id: "tq-btn-solve", classes: .class(ThemeClasses.button), .type("button")) {
-                                "Solve (IDA*)"
+                                "Solve"
                             }
                             button(
                                 id: "tq-btn-step",
@@ -226,7 +226,7 @@ struct TaquinHomePage: Page {
                             classes: [TaquinTheme.tqTab, TaquinTheme.tqTabActive],
                             .type("button")
                         ) {
-                            "Optimal Path"
+                            "Solution"
                             LiveText(
                                 TaquinSignals.solutionCount,
                                 id: "tq-solution-count",
@@ -267,14 +267,15 @@ struct TaquinHomePage: Page {
 
             SiteLedgerSection(id: "under-the-hood", title: "Under the Hood") {
                 p(
-                    "This edition runs 100% natively in WebAssembly compiled directly from al — with zero JavaScript generator or solver code. 3×3 and 4×4 grids execute in bit-packed 64-bit registers using pure-generic Taquin<W: BoardWidth> specializations verified by FormalSAT, while 5×5 through 10×10 grids run through the general Span<u8> engine in the same 15 KB module.",
+                    "This edition runs 100% natively in WebAssembly compiled directly from al — with zero JavaScript generator or solver code. Boards from 3×3 to 10×10 are generated in a single O(N²) pass via Lemire’s unbiased multiply-high sampling and Johnson & Story’s O(1) parity bijection, solved optimally by IDA* on 3×3 and by Takahashi’s 24,964-state Walking Distance fused with axis-decomposed Linear Conflict on 4×4 (with an instant layer-by-layer + optimal-3×3 constructive solver for 5×5–10×10) inside one 30 KB module.",
                     classes: .class(TaquinTheme.tqSpecProse)
                 )
                 div(classes: .class(TaquinTheme.tqSpecList)) {
-                    specRow("Language", "al (pure generic Taquin<W: BoardWidth> + TaquinAny)")
-                    specRow("Binary", "15 KB standalone wasm32 (zero runtime dependencies)")
-                    specRow("Verification", "FormalSAT bit-precise proofs (bounds, shifts, overflow)")
-                    specRow("Solver", "Optimal IDA* (incremental Manhattan + Linear Conflict)")
+                    specRow("Language", "al (pure generic Taquin<W: BoardWidth> + WalkingDistance + ConstructiveSolver)")
+                    specRow("Binary", "30 KB standalone wasm32 (24,964-state WD table built in ~1.6 ms at boot)")
+                    specRow("Generation", "Lemire (2019) unbiased multiply-high + Johnson & Story (1879) O(1) parity bijection")
+                    specRow("Solver", "Optimal IDA* (3×3) · Optimal WD+LC IDA* (4×4) · Layer + optimal 3×3 (5×5–10×10)")
+                    specRow("Verification", "FormalSAT bit-precise proofs (bounds, shifts, overflow) + move-by-move check")
                     specRow("Frontend", "Esperluette Swiss Ledger + Ampersand reactive signals")
                 }
             }

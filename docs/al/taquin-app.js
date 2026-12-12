@@ -125,17 +125,31 @@ export function boot(ctx = {}) {
   return rt;
 }
 
-// Memory layout (--stack-first --initial-memory=131072):
-//   [0 .. 65536)      : 64 KiB WASM call stack
-//   [65536 .. 65664)  : path_out (128 bytes)
-//   [65664 .. 65680)  : stats (2 x u64: expanded nodes, depth)
-//   [65680 .. 65688)  : out_board (1 x u64 for 3x3 / 4x4)
-//   [65792 .. 65920)  : any_board (128 bytes for 5x5 .. 10x10)
+// Memory layout (--stack-first --initial-memory=1572864, 24 pages = 1.5 MiB):
+//   [0 .. 65536)         : 64 KiB WASM call stack
+//   [65536 .. 69632)     : path_out (4096 bytes — fits 10x10 solutions cleanly)
+//   [69632 .. 69648)     : stats (2 x u64: expanded nodes, depth)
+//   [69664 .. 69672)     : out_board (1 x u64 for 3x3 & 4x4)
+//   [70000 .. 70128)     : any_board (128 bytes for 4x4 .. 10x10)
+//   [70256 .. 70768)     : scratch (512 bytes for constructive BFS)
+//   [71024 .. 71152)     : sub_path (128 bytes for final optimal 3x3)
+//   [71296 .. 71312)     : sub_stats (2 x u64)
+//   [163840 .. 1460016)  : Takahashi 24,964-state Walking Distance tables (built in ~1.6 ms on boot)
 const PATH_OFFSET = 65536;
-const PATH_LEN = 128;
-const STATS_OFFSET = 65664;
-const OUT_OFFSET = 65680;
-const ANY_OFFSET = 65792;
+const PATH_LEN = 4096;
+const STATS_OFFSET = 69632;
+const OUT_OFFSET = 69664;
+const ANY_OFFSET = 70000;
+const SCRATCH_OFFSET = 70256;
+const SUB_PATH_OFFSET = 71024;
+const SUB_STATS_OFFSET = 71296;
+const HT_KEYS_OFFSET = 163840;
+const HT_IDS_OFFSET = 688128;
+const QUEUE_OFFSET = 819200;
+const WD_DIST_OFFSET = 1024000;
+const WD_LINK_OFFSET = 1056768;
+const WD_CNT_OFFSET = 1460000;
+const WD_MAX_NODES = 6000000n;
 const MIN_WIDTH = 3;
 const MAX_WIDTH = 10;
 const DIRS = ["R", "L", "D", "U"];
@@ -157,6 +171,7 @@ const tabSolution = document.getElementById("tq-tab-solution");
 const tabHistory = document.getElementById("tq-tab-history");
 
 let wasm = null;
+let wdReady = false;
 let width = 3;
 let initialTiles = [];
 let tiles = [];
@@ -407,14 +422,14 @@ function generateNew(targetWidth = width) {
     const outU64 = new BigUint64Array(wasm.memory.buffer, OUT_OFFSET, 1);
     wasm.generate_3x3(randomSeed64(), OUT_OFFSET, 1n);
     initialTiles = unpack64(outU64[0], 3);
-  } else if (width === 4) {
-    wasm.any_scramble(4n, 30n, randomSeed64(), ANY_OFFSET, 16n);
-    initialTiles = readAny(16);
+  } else if (width === 4 && typeof wasm.generate_4x4_fast === "function") {
+    const outU64 = new BigUint64Array(wasm.memory.buffer, OUT_OFFSET, 1);
+    wasm.generate_4x4_fast(randomSeed64(), OUT_OFFSET, 1n);
+    initialTiles = unpack64(outU64[0], 4);
   } else {
-    // Scramble proportional to board size so 5x5..10x10 are well-mixed and interactively solvable in WASM!
-    const steps = BigInt(width <= 5 ? 26 : 22);
+    // True uniform Lemire (2019) + Johnson & Story (1879) O(1) parity bijection across N*N tiles
     const len = width * width;
-    wasm.any_scramble(BigInt(width), steps, randomSeed64(), ANY_OFFSET, BigInt(len));
+    wasm.any_generate(BigInt(width), randomSeed64(), ANY_OFFSET, BigInt(len));
     initialTiles = readAny(len);
   }
   const genUs = Math.max(1, Math.round((performance.now() - t0) * 1000));
@@ -427,7 +442,7 @@ function generateNew(targetWidth = width) {
   activeTab = "history";
   tabSolution.classList.remove("tq-tab-active");
   tabHistory.classList.add("tq-tab-active");
-  rt.set("solveMeta", `Generated solvable ${width}×${width} board in ${genUs} µs.`);
+  rt.set("solveMeta", `Generated uniformly shuffled solvable ${width}×${width} board in ${genUs} µs.`);
   renderBoard();
   updateMetrics();
   renderStepTable();
@@ -444,43 +459,72 @@ function solveCurrent() {
   statsU64[1] = 0n;
   const t0 = performance.now();
   let count = 0;
-  let verified = true;
+  let solverLabel = "";
 
-  if (width === 3 || width === 4) {
+  if (width === 3) {
     const b = pack64(tiles);
-    count =
-      width === 3
-        ? wasm.solve_3x3(b, PATH_OFFSET, BigInt(PATH_LEN), STATS_OFFSET, 2n)
-        : wasm.solve_4x4(b, PATH_OFFSET, BigInt(PATH_LEN), STATS_OFFSET, 2n);
-    if (count < 0x7ffffffe && count <= PATH_LEN) {
-      verified =
-        width === 3
-          ? Boolean(wasm.taquin3_verify(b, PATH_OFFSET, BigInt(PATH_LEN), BigInt(count)))
-          : Boolean(wasm.taquin4_verify(b, PATH_OFFSET, BigInt(PATH_LEN), BigInt(count)));
+    count = wasm.solve_3x3(b, PATH_OFFSET, 128n, STATS_OFFSET, 2n);
+    const verified = count <= 128 && wasm.taquin3_verify(b, PATH_OFFSET, 128n, BigInt(count)) === 1;
+    if (!verified) {
+      rt.set("solveMeta", "3×3 verification failed.");
+      return;
+    }
+    const nodes = Number(statsU64[0]).toLocaleString();
+    solverLabel = `Optimal ${count} moves · ${nodes} nodes · IDA*`;
+  } else if (width === 4 && wdReady) {
+    const b = pack64(tiles);
+    count = wasm.solve_4x4_wd(
+      b, WD_MAX_NODES,
+      HT_KEYS_OFFSET, 65536n,
+      HT_IDS_OFFSET, 65536n,
+      WD_DIST_OFFSET, 25000n,
+      WD_LINK_OFFSET, 200000n,
+      PATH_OFFSET, 128n,
+      STATS_OFFSET, 2n
+    );
+    if (count < 0x7ffffffe && count <= 128 && wasm.taquin4_verify(b, PATH_OFFSET, 128n, BigInt(count)) === 1) {
+      const nodes = Number(statsU64[0]).toLocaleString();
+      solverLabel = `Optimal ${count} moves · ${nodes} nodes · WD+LC IDA*`;
+    } else {
+      writeAny(tiles);
+      count = wasm.any_solve_constructive(
+        ANY_OFFSET, 16n, 4n,
+        SCRATCH_OFFSET, 512n,
+        SUB_PATH_OFFSET, 128n,
+        SUB_STATS_OFFSET, 2n,
+        PATH_OFFSET, BigInt(PATH_LEN),
+        STATS_OFFSET, 2n
+      );
+      if (count === 0 || count > PATH_LEN) {
+        rt.set("solveMeta", "Solver exceeded path buffer.");
+        return;
+      }
+      solverLabel = `Solved in ${count} moves · Layer + Optimal 3×3 (interactive fallback)`;
     }
   } else {
     writeAny(tiles);
-    count = wasm.any_solve(
+    count = wasm.any_solve_constructive(
       ANY_OFFSET,
       BigInt(tiles.length),
       BigInt(width),
-      5000000n,
+      SCRATCH_OFFSET,
+      512n,
+      SUB_PATH_OFFSET,
+      128n,
+      SUB_STATS_OFFSET,
+      2n,
       PATH_OFFSET,
       BigInt(PATH_LEN),
       STATS_OFFSET,
       2n
     );
+    if (count === 0 || count > PATH_LEN) {
+      rt.set("solveMeta", "Solver exceeded path buffer.");
+      return;
+    }
+    solverLabel = `Solved in ${count} moves · Layer + Optimal 3×3`;
   }
   const dt = performance.now() - t0;
-
-  if (count === 0x7ffffffe) {
-    rt.set("solveMeta", `Reached 5M-node interactive budget on ${width}×${width} (${dt.toFixed(0)} ms). Try New Board or make a few moves first.`);
-    return;
-  }
-  if (!verified || count >= 0x7ffffffe || count > PATH_LEN) {
-    rt.set("solveMeta", "Solver exceeded path buffer.");
-    return;
-  }
 
   const pathU8 = new Uint8Array(wasm.memory.buffer, PATH_OFFSET, count);
   solutionMoves = Array.from(pathU8, (d) => DIRS[d]);
@@ -500,8 +544,7 @@ function solveCurrent() {
     });
   }
 
-  const nodes = Number(statsU64[0]).toLocaleString();
-  rt.set("solveMeta", `Optimal ${count} moves · ${nodes} nodes · ${dt.toFixed(2)} ms · WASM verified`);
+  rt.set("solveMeta", `${solverLabel} · ${dt.toFixed(2)} ms · al WASM`);
   setActiveTab("solution");
   updateMetrics();
 }
@@ -614,13 +657,14 @@ btnPlay.addEventListener("click", () => {
   }
   if (solutionIdx >= solutionMoves.length) return;
   btnPlay.textContent = "Pause";
+  const delayMs = width === 3 ? 160 : (width <= 5 ? 65 : 22);
   playTimer = setInterval(() => {
     if (solutionIdx >= solutionMoves.length) {
       stopPlayback();
       return;
     }
     applyMove(solutionMoves[solutionIdx], true);
-  }, 170);
+  }, delayMs);
 });
 btnReset.addEventListener("click", () => {
   stopPlayback();
@@ -636,13 +680,24 @@ btnReset.addEventListener("click", () => {
   renderStepTable();
 });
 
-// Boot pure-WASM `al` engine
+// Boot pure-WASM `al` engine + precompute 24,964-state Walking Distance tables (~1.6 ms)
 (async () => {
   try {
     const resp = await fetch("../taquin.wasm");
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     const { instance } = await WebAssembly.instantiate(await resp.arrayBuffer(), {});
     wasm = instance.exports;
+    if (typeof wasm.wd_init === "function") {
+      const states = wasm.wd_init(
+        HT_KEYS_OFFSET, 65536n,
+        HT_IDS_OFFSET, 65536n,
+        QUEUE_OFFSET, 25000n,
+        WD_DIST_OFFSET, 25000n,
+        WD_LINK_OFFSET, 200000n,
+        WD_CNT_OFFSET, 2n
+      );
+      wdReady = states === 24964;
+    }
     generateNew(3);
   } catch (err) {
     rt.set("statusText", "WASM unavailable");

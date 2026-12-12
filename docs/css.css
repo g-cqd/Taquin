@@ -243,6 +243,10 @@ main {
 	width: 300px;
 	max-width: 300px;
 	font-family: 'Inter';
+	touch-action: none;
+	overscroll-behavior: contain;
+	-webkit-user-select: none;
+	user-select: none;
 }
 #grid {
 	order: -2;

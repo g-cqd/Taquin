@@ -160,11 +160,12 @@ Array.from( document.getElementsByClassName("toggler") ).forEach( ( e ) => {
 
 const getWidth = () => {
 	let width = parseInt( controls.width.value );
-	if ( width < 3 ) {
+	if ( isNaN( width ) || width < 3 ) {
 		width = 3;
 	}
 	if ( width > 4 ) {
-		if (getSearch() != "idaStar") {
+		let search = getSearch();
+		if (search != "idaStar" && search != "wasmIdaStar") {
 			controls.expand.disabled = true;
 		}
 		else if (width > 5) {
@@ -212,32 +213,38 @@ controls.create.addEventListener( "click", function ()
 
 // Increment Width Button EventListener
 controls.increment.addEventListener("click", function () {
-	if ( controls.width.value < 10 ) {
-		if (controls.width.value > 3) {
-			controls.searches[0].disabled = true;controls.searches[0].checled = false;
-			controls.searches[1].checked = true;
+	const current = parseInt( controls.width.value, 10 );
+	const aStarRadio = controls.searches.find( (el) => el.value === "aStar" );
+	const idaRadio = controls.searches.find( (el) => el.value === "idaStar" );
+	if ( current < 10 ) {
+		if ( current > 3 && aStarRadio ) {
+			aStarRadio.disabled = true;
+			if ( aStarRadio.checked && idaRadio ) {
+				aStarRadio.checked = false;
+				idaRadio.checked = true;
+			}
 		}
-		controls.width.value++;
+		controls.width.value = current + 1;
 	}
 	controls.create.click();
-	display.taquin.play();
 }, false );
 
 
 // Decrement Width Button EventListener
 controls.decrement.addEventListener("click", function ()
 {
-	if ( controls.width.value > 3 ) {
-		if (controls.width.value < 7) {
+	const current = parseInt( controls.width.value, 10 );
+	const aStarRadio = controls.searches.find( (el) => el.value === "aStar" );
+	if ( current > 3 ) {
+		if ( current < 7 ) {
 			controls.expand.disabled = false;
-			if (controls.width.value < 6 ) {
-				controls.searches[0].disabled = false;
+			if ( current < 6 && aStarRadio ) {
+				aStarRadio.disabled = false;
 			}
 		}
-		controls.width.value--;
+		controls.width.value = current - 1;
 	}
 	controls.create.click();
-	display.taquin.play();
 }, false );
 
 
@@ -299,47 +306,56 @@ swipedetect( display.taquin, function( direction )
 } );
 
 
-// Keydown EventListener
-document.onkeydown = function handlekeydown( e )
+// Keydown EventListener (always prevents arrow-key page scrolling)
+window.addEventListener("keydown", function handlekeydown( e )
 {
-	if ( !( document.body.classList.contains( "win" ) ) )
-	{
-		let move;
-		switch ( e.keyCode )
-		{
-			case 13: // Enter
-				e.preventDefault();
-				controls.create.click();
-				break;
-			case 37: // Left
-				e.preventDefault();
-				move = games.last().moves.last().findMoves( true ).includes( "L" ) ? "L" : undefined;
-				break;
-			case 38: // Up
-				e.preventDefault();
-				move = games.last().moves.last().findMoves( true ).includes( "U" ) ? "U" : undefined;
-				break;
-			case 39: // Right
-				e.preventDefault();
-				move = games.last().moves.last().findMoves( true ).includes( "R" ) ? "R" : undefined;
-				break;
-			case 40: // Down
-				e.preventDefault();
-				move = games.last().moves.last().findMoves( true ).includes( "D" ) ? "D" : undefined;
-				break;
-			default:
-				return;
-		}
-		if ( move )
-		{
-			games.last().play( move );
-		}
+	const key = e.key;
+	const code = e.keyCode;
+	const isArrow =
+		key === "ArrowLeft" || key === "ArrowUp" || key === "ArrowRight" || key === "ArrowDown" ||
+		code === 37 || code === 38 || code === 39 || code === 40;
+	const isEnter = key === "Enter" || code === 13;
+
+	if ( !isArrow && !isEnter ) {
+		return;
 	}
-};
+
+	// Allow typing numbers when #input-width is explicitly focused
+	if ( document.activeElement === controls.width ) {
+		return;
+	}
+
+	// Prevent arrow keys from scrolling the page even after winning or when a button has focus
+	e.preventDefault();
+
+	if ( isEnter ) {
+		controls.create.click();
+		return;
+	}
+
+	if ( document.body.classList.contains( "win" ) || games.length === 0 ) {
+		return;
+	}
+
+	let dir;
+	if ( key === "ArrowLeft" || code === 37 ) { dir = "L"; }
+	else if ( key === "ArrowUp" || code === 38 ) { dir = "U"; }
+	else if ( key === "ArrowRight" || code === 39 ) { dir = "R"; }
+	else if ( key === "ArrowDown" || code === 40 ) { dir = "D"; }
+
+	if ( dir && games.last().moves.last().findMoves( true ).includes( dir ) ) {
+		games.last().play( dir );
+	}
+}, { passive: false } );
 
 
-// Window Onload Taquin Generation
-window.onload = function ()
+// Window Onload: initialize al WebAssembly backend (with automatic JS fallback) then generate board
+window.addEventListener("load", function ()
 {
-	controls.create.click();
-};
+	const boot = () => controls.create.click();
+	if ( typeof TaquinWasm !== "undefined" ) {
+		TaquinWasm.load("taquin.wasm").then(boot, boot);
+	} else {
+		boot();
+	}
+}, false );

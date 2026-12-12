@@ -78,12 +78,12 @@ class Taquin {
 	findMoves( flex = false ) {
 		let limit = this.environment.sizes[0] - 1;
 		let coords = this.coordinates();
-		let last = this.path[this.g];
+		let last = this.path.length > 0 ? this.path[this.path.length - 1] : undefined;
 		let moves = [];
 		if ( coords[0] != 0 && ( last != 'L' || flex ) ) { moves.push( 'R' ); }
-		if ( coords[0] != limit && ( last != 'R' || flex ) ) { moves.push( 'L' ); }
+		if ( coords[0] != limit && ( last != 'R' || flex ) ) { moves.push( 'L' ); }
 		if ( coords[1] != 0 && ( last != 'U' || flex ) ) { moves.push( 'D' ); }
-		if ( coords[1] != limit && ( last != 'D' || flex ) ) { moves.push( 'U' ); }
+		if ( coords[1] != limit && ( last != 'D' || flex ) ) { moves.push( 'U' ); }
 		return moves;
 	}
 	moveTile( move ) {
@@ -122,8 +122,17 @@ class Taquin {
 		return childList;
 	}
 	magic( rand = 0 ) {
-		let length = this.environment.sizes[1],
+		let width = this.environment.sizes[0],
+		length = this.environment.sizes[1],
 		seq = new Array( length ).fill(0);
+		if ( rand == 1 && typeof TaquinWasm !== "undefined" && TaquinWasm.isReady( width ) ) {
+			let wasmSeq = TaquinWasm.generate( width );
+			if ( wasmSeq ) {
+				this.sequence = wasmSeq;
+				[this.inv,this.dis,this.man,this.h] = this.details();
+				return wasmSeq;
+			}
+		}
 		for ( let i = 1 ; i < length ; i++ ) {
 			seq[i-1] = i;
 		}
@@ -157,7 +166,7 @@ class Environment {
 	getWeightings( choices ) {
 		let width = this.sizes[0],
 		length = this.sizes[1] - 1;
-		if ( choices == undefined ) {
+		if ( choices == undefined || choices.length == 0 ) {
 			choices = [5];
 		}
 		let weightings = [],
@@ -172,24 +181,16 @@ class Environment {
 					} else {
 						for ( let y = 0 ; y < width ; y++ ) {
 							for ( let x = 0 ; x < width ; x++ ) {
-								if ( x == y == width-1 ) {
+								if ( x == width - 1 && y == width - 1 ) {
 									continue;
+								} else if ( x == 0 && y == 0 ) {
+									pi[0] = width * ( width * 3 );
+								} else if ( y == 0 ) {
+									pi[x] = width * 3;
+								} else if ( x == 0 ) {
+									pi[y*width] = width * 2;
 								} else {
-									if ( x == y == 0 ) {
-										pi[0] = width * ( width * 3 );
-										x++;
-									}
-									if ( y == 0 ) {
-										while ( x < width ) {
-											pi[x++] = width * 3;
-										}
-									} else {
-										if ( x == 0 ) {
-											pi[y*width] = width * 2;
-										} else {
-											pi[y*width+x] = width - y;
-										}
-									}
+									pi[y*width+x] = width - y;
 								}
 							}
 						}
@@ -203,14 +204,16 @@ class Environment {
 				case 5:
 					for (let i = 0; i < ( width - 1 ) ; i++ ) {
 						let j = 0;
-						while ( pi[j] != 0 ) {
+						while ( j < length && pi[j] != 0 ) {
 							j++;
 						}
-						for ( let k = 0 ; k < ( width - i ) ; k++ ) {
+						for ( let k = 0 ; k < ( width - i ) && j < length ; k++ ) {
 							pi[j++] = weight--;
 						}
 						j += i;
-						pi[j] = weight--;
+						if ( j < length ) {
+							pi[j] = weight--;
+						}
 						j += width;
 						while ( j < length - 1 ) {
 							pi[j] = weight--;
@@ -220,7 +223,7 @@ class Environment {
 					break;
 				case 6:
 					pi = Array( length ).fill( 1 );
-					rho = 1 / ((width - 3) + 1);
+					rho = 1;
 					break;
 				case 7:
 					break;
@@ -271,25 +274,37 @@ class Environment {
 		}
 	}
 	inArray(taquin,array) {
+		const seq = taquin.sequence;
 		for (let element of array) {
-			if (element.sequence == taquin.sequence) {
-				return true;
+			if (element.sequence.length === seq.length) {
+				let same = true;
+				for (let i = 0; i < seq.length; i++) {
+					if (element.sequence[i] !== seq[i]) {
+						same = false;
+						break;
+					}
+				}
+				if (same) {
+					return true;
+				}
 			}
 		}
 		return false;
 	}
 	aStar() {
-
-		// let explored = new Map();
+		let root = this.moves.last();
+		if (root.dis == 0) {
+			this.end.push(root);
+			return root;
+		}
+		let explored = new Map();
 		let queue = new Map();
-		queue.set(this.moves.last().f,[this.moves.last()]);
+		queue.set(root.f,[root]);
 
-		while (true) {
+		while (queue.size > 0) {
 			let k = Array.from( queue.keys() )[0];
 			let kArray = queue.get( k );
 			let shouldBeExpanded = kArray.shift();
-
-			// explored.set(shouldBeExpanded.sequence.toString(),shouldBeExpanded);
 
 			if ( kArray.length == 0 ) {
 				queue.delete(k);
@@ -297,20 +312,22 @@ class Environment {
 				queue.set( k, kArray );
 			}
 
+			let stateKey = shouldBeExpanded.sequence.join(",");
+			if (explored.has(stateKey) && explored.get(stateKey) <= shouldBeExpanded.g) {
+				continue;
+			}
+			explored.set(stateKey, shouldBeExpanded.g);
+
 			let children = shouldBeExpanded.children();
 			if (children instanceof Taquin) {
 				this.end.push(children);
 				return this.end.last();
 			} else {
 				for (let child of children) {
-					// let sequenceString = child.sequence.toString();
-					// if (explored.has(sequenceString)) {
-					// 	if (explored.get(sequenceString).f < child.f) {
-					// 		children.splice(children.indexOf(child),1);
-					// 	} else {
-					// 		explored.delete(sequenceString);
-					// 	}
-					// } else
+					let childKey = child.sequence.join(",");
+					if (explored.has(childKey) && explored.get(childKey) <= child.g) {
+						continue;
+					}
 					if (queue.has(child.f)) {
 						let cArray = queue.get(child.f);
 						cArray.push(child);
@@ -329,23 +346,32 @@ class Environment {
 			}
 			queue = secondaryQueue;
 		}
+		return false;
 	}
 
 	idaStar() {
 		let root = this.moves.last();
+		if (root.dis == 0) {
+			this.end.push(root);
+			return root;
+		}
 		let bound = root.h;
 		let path = [root];
 		function search(path,g,bound) {
 			let node = path.last();
 			let f = g + node.h;
 			if (f > bound) { return f; }
+			if (node.dis == 0) { return node; }
 			let minimum = Infinity;
 			let children = node.children();
 			if (children instanceof Taquin) {
-				path.push(children);
-				return children;
+				if (g + 1 <= bound) {
+					path.push(children);
+					return children;
+				}
+				return g + 1;
 			} else {
-				for (let child of node.children()) {
+				for (let child of children) {
 					if (!child.environment.inArray(child,path)) {
 						path.push(child);
 						let t = search(path,g+1,bound);
@@ -368,11 +394,41 @@ class Environment {
 		}
 	}
 
+	wasmIdaStar() {
+		let root = this.moves.last();
+		if (root.dis == 0) {
+			this.end.push(root);
+			return root;
+		}
+		let width = this.sizes[0];
+		if (typeof TaquinWasm === "undefined" || !TaquinWasm.isReady(width)) {
+			return this.idaStar();
+		}
+		let solved = TaquinWasm.solve(root.sequence, width);
+		if (!solved) {
+			return this.idaStar();
+		}
+		let cur = root;
+		for (let move of solved.moves) {
+			cur = new Taquin(this, cur, move);
+		}
+		this.end.push(cur);
+		return cur;
+	}
+
 	hal() {
 		let root = this.moves.last(),
 		list = [root],
 		explored = [];
-		for (let n of list) {
+		if (root.dis == 0) {
+			this.end.push(root);
+			return root;
+		}
+		while (list.length > 0) {
+			let n = list.shift();
+			if (this.inArray(n, explored)) {
+				continue;
+			}
 			let children = n.children();
 			if (children instanceof Taquin) {
 				this.end.push(children);
@@ -382,7 +438,7 @@ class Environment {
 				for (let i = children.length-1; i >= 0; i--) {
 					if (!this.inArray(children[i],explored)) {
 						list.unshift(children.pop());
-					} else {
+					} else {
 						children.pop();
 					}
 				}
@@ -394,7 +450,6 @@ class Environment {
 				}
 			}
 			explored.splice(i,0,n);
-			list.splice(list.indexOf(n),1);
 		}
 		return false;
 	}
@@ -410,7 +465,7 @@ class Environment {
 		this.moves.push(newTaquin);
 		display.taquin.play();
 		if (this.moves.last().dis == 0) {
-			document.body.classList.toggle("win");
+			document.body.classList.add("win");
 		}
 	}
 }

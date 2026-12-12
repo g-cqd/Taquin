@@ -55,20 +55,19 @@ function swipedetect(el, callback){
 	touchsurface.addEventListener('touchstart', function(e) {
 		var touchobj = e.changedTouches[0];
 		swipedir = 'none';
-		dist = 0;
 		startX = touchobj.pageX;
 		startY = touchobj.pageY;
 		startTime = new Date().getTime();
-		e.preventDefault();
-	}, false);
+		if (e.cancelable) { e.preventDefault(); }
+	}, { passive: false });
 	touchsurface.addEventListener('touchmove', function(e){
-		e.preventDefault();
-	}, false);
+		if (e.cancelable) { e.preventDefault(); }
+	}, { passive: false });
 	touchsurface.addEventListener('touchend', function(e){
 		var touchobj = e.changedTouches[0];
 		distX = touchobj.pageX - startX ;
 		distY = touchobj.pageY - startY ;
-		elapsedTime = new Date().getTime() - startTime ;
+		var elapsedTime = new Date().getTime() - startTime ;
 		if (elapsedTime <= allowedTime){
 			if (Math.abs(distX) >= threshold && Math.abs(distY) <= restraint){
 				swipedir = (distX < 0)? 'left' : 'right';
@@ -78,6 +77,10 @@ function swipedetect(el, callback){
 			}
 		}
 		handleswipe(swipedir);
-		e.preventDefault();
-	}, false);
+		if (e.cancelable) { e.preventDefault(); }
+	}, { passive: false });
+	touchsurface.addEventListener('touchcancel', function(e){
+		swipedir = 'none';
+		if (e.cancelable) { e.preventDefault(); }
+	}, { passive: false });
 }

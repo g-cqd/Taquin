@@ -456,8 +456,10 @@ enum TaquinTheme {
                     color(ThemeVars.muted)
                 }
                 Rule(tqTableBody) {
+                    position(.relative)
                     maxHeight(340.px)
                     overflow(.y, .auto)
+                    custom("overscroll-behavior", "contain")
                 }
                 Rule(tqRow) {
                     custom("appearance", "none")

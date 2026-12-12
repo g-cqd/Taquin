@@ -346,7 +346,7 @@ window.addEventListener("keydown", function handlekeydown( e )
 	if ( dir && games.last().moves.last().findMoves( true ).includes( dir ) ) {
 		games.last().play( dir );
 	}
-}, { passive: false } );
+}, { capture: true, passive: false } );
 
 
 // Window Onload: initialize al WebAssembly backend (with automatic JS fallback) then generate board

@@ -382,8 +382,18 @@ function renderStepTable() {
     frag.appendChild(row);
   }
   tableBodyEl.replaceChildren(frag);
-  if (activeRow && typeof activeRow.scrollIntoView === "function") {
-    activeRow.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  // Keep only the local step list scrolled to the active row — NEVER call scrollIntoView(),
+  // which scrolls ancestor containers including the entire page window on every move!
+  if (activeRow) {
+    const rowTop = activeRow.offsetTop;
+    const rowBottom = rowTop + activeRow.offsetHeight;
+    const viewTop = tableBodyEl.scrollTop;
+    const viewBottom = viewTop + tableBodyEl.clientHeight;
+    if (rowTop < viewTop) {
+      tableBodyEl.scrollTop = rowTop;
+    } else if (rowBottom > viewBottom) {
+      tableBodyEl.scrollTop = rowBottom - tableBodyEl.clientHeight;
+    }
   }
 }
 
@@ -620,7 +630,7 @@ boardEl.addEventListener("touchend", (e) => {
   if (e.cancelable) e.preventDefault();
 }, { passive: false });
 
-// Keyboard controls (arrow keys ALWAYS preventDefault so the page never scrolls)
+// Keyboard controls (capture phase + preventDefault so arrow keys NEVER scroll the page)
 window.addEventListener("keydown", (e) => {
   const map = {
     ArrowLeft: "L", ArrowRight: "R", ArrowUp: "U", ArrowDown: "D",
@@ -628,12 +638,13 @@ window.addEventListener("keydown", (e) => {
   };
   if (e.key === "ArrowLeft" || e.key === "ArrowRight" || e.key === "ArrowUp" || e.key === "ArrowDown") {
     e.preventDefault();
+    e.stopPropagation();
   }
   const dir = map[e.key];
   if (dir && wasm && measureBoard(tiles, width).dis > 0) {
     applyMove(dir);
   }
-}, { passive: false });
+}, { capture: true, passive: false });
 
 tabSolution.addEventListener("click", () => setActiveTab("solution"));
 tabHistory.addEventListener("click", () => setActiveTab("history"));

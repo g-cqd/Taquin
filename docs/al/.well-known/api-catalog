@@ -1,0 +1,25 @@
+{
+  "linkset" : [
+    {
+      "anchor" : "https://g-cqd.github.io/Taquin/al/api/",
+      "service-desc" : [
+        {
+          "href" : "https://g-cqd.github.io/Taquin/al/api/openapi.json",
+          "type" : "application/openapi+json"
+        }
+      ],
+      "service-doc" : [
+        {
+          "href" : "https://g-cqd.github.io/Taquin/al/llms.txt",
+          "type" : "text/plain"
+        }
+      ],
+      "status" : [
+        {
+          "href" : "https://g-cqd.github.io/Taquin/al/api/status.json",
+          "type" : "application/json"
+        }
+      ]
+    }
+  ]
+}

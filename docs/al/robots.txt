@@ -1,0 +1,6 @@
+User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
+Allow: /
+
+Sitemap: https://g-cqd.github.io/Taquin/al/sitemap.xml
+Agentmap: https://g-cqd.github.io/Taquin/al/.well-known/ai-catalog.json

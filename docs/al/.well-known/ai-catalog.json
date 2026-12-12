@@ -1,0 +1,40 @@
+{
+  "entries" : [
+    {
+      "displayName" : "Taquin — al & WebAssembly MCP Server",
+      "identifier" : "urn:air:g-cqd.github.io:mcp:site",
+      "representativeQueries" : [
+        "list all public pages on Taquin — al & WebAssembly",
+        "search content on Taquin — al & WebAssembly",
+        "read a page from Taquin — al & WebAssembly as Markdown"
+      ],
+      "type" : "application/mcp-server-card+json",
+      "url" : "https://g-cqd.github.io/Taquin/al/.well-known/mcp/server-card.json"
+    },
+    {
+      "displayName" : "Taquin — al & WebAssembly Site API",
+      "identifier" : "urn:air:g-cqd.github.io:api:site",
+      "representativeQueries" : [
+        "fetch the machine-readable page index for Taquin — al & WebAssembly",
+        "check the status endpoint for Taquin — al & WebAssembly"
+      ],
+      "type" : "application/openapi+json",
+      "url" : "https://g-cqd.github.io/Taquin/al/api/openapi.json"
+    },
+    {
+      "displayName" : "Taquin — al & WebAssembly Markdown Index",
+      "identifier" : "urn:air:g-cqd.github.io:docs:llms",
+      "representativeQueries" : [
+        "get an overview and table of contents for Taquin — al & WebAssembly",
+        "find Markdown links for every page on Taquin — al & WebAssembly"
+      ],
+      "type" : "text/markdown; profile=\"urn:air:agent-skills\"",
+      "url" : "https://g-cqd.github.io/Taquin/al/llms.txt"
+    }
+  ],
+  "host" : {
+    "displayName" : "Taquin — al & WebAssembly",
+    "identifier" : "did:web:g-cqd.github.io"
+  },
+  "specVersion" : "1.0"
+}

@@ -1,0 +1,74 @@
+{
+  "$schema" : "https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json",
+  "authentication" : {
+    "required" : false
+  },
+  "capabilities" : {
+    "prompts" : {
+      "listChanged" : false
+    },
+    "resources" : {
+      "listChanged" : false,
+      "subscribe" : false
+    },
+    "tools" : {
+      "listChanged" : false
+    }
+  },
+  "description" : "Pure WebAssembly Taquin sliding puzzle compiled from formally verified al, built with Esperluette and Ampersand reactive signals.",
+  "protocolVersion" : "2025-03-26",
+  "serverInfo" : {
+    "name" : "g-cqd-github-io",
+    "version" : "1.0.0"
+  },
+  "tools" : [
+    {
+      "description" : "List all public pages on this site with titles, descriptions, and Markdown URLs.",
+      "inputSchema" : {
+        "additionalProperties" : false,
+        "properties" : {},
+        "type" : "object"
+      },
+      "name" : "list_pages"
+    },
+    {
+      "description" : "Search public pages on this site by keyword across titles, descriptions, and paths.",
+      "inputSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "query" : {
+            "description" : "Search keywords",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "query"
+        ],
+        "type" : "object"
+      },
+      "name" : "search_pages"
+    },
+    {
+      "description" : "Read the Markdown content of a page by its site path (for example '/' or '/cv').",
+      "inputSchema" : {
+        "additionalProperties" : false,
+        "properties" : {
+          "path" : {
+            "description" : "Site path starting with '/'",
+            "type" : "string"
+          }
+        },
+        "required" : [
+          "path"
+        ],
+        "type" : "object"
+      },
+      "name" : "read_page"
+    }
+  ],
+  "transport" : {
+    "endpoint" : "https://g-cqd.github.io/Taquin/al/mcp",
+    "type" : "streamable-http"
+  },
+  "version" : "1.0"
+}

@@ -1,0 +1,12 @@
+{
+  "$schema" : "https://schemas.agentskills.io/discovery/0.2.0/schema.json",
+  "skills" : [
+    {
+      "description" : "Read pages from Taquin — al & WebAssembly as Markdown or query its read-only MCP endpoint.",
+      "digest" : "sha256:b72a25be4926693b6970455cdcec68f05551a7470502486f38629ddbab1d7675",
+      "name" : "site-guide",
+      "type" : "skill-md",
+      "url" : "https://g-cqd.github.io/Taquin/al/.well-known/agent-skills/site-guide/SKILL.md"
+    }
+  ]
+}

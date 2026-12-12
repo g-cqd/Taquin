@@ -1,0 +1,48 @@
+{
+  "info" : {
+    "description" : "Pure WebAssembly Taquin sliding puzzle compiled from formally verified al, built with Esperluette and Ampersand reactive signals.",
+    "title" : "Taquin — al & WebAssembly API",
+    "version" : "1.0.0"
+  },
+  "openapi" : "3.1.0",
+  "paths" : {
+    "/api/pages.json" : {
+      "get" : {
+        "operationId" : "listPages",
+        "responses" : {
+          "200" : {
+            "description" : "JSON response"
+          }
+        },
+        "summary" : "List all public pages with titles, descriptions, and Markdown twin URLs."
+      }
+    },
+    "/api/status.json" : {
+      "get" : {
+        "operationId" : "getStatus",
+        "responses" : {
+          "200" : {
+            "description" : "JSON response"
+          }
+        },
+        "summary" : "Return static site health status and published page count."
+      }
+    },
+    "/mcp" : {
+      "post" : {
+        "operationId" : "invokeMCP",
+        "responses" : {
+          "200" : {
+            "description" : "JSON response"
+          }
+        },
+        "summary" : "Read-only Model Context Protocol (JSON-RPC 2.0 Streamable HTTP) endpoint."
+      }
+    }
+  },
+  "servers" : [
+    {
+      "url" : "https://g-cqd.github.io/Taquin/al"
+    }
+  ]
+}

@@ -105,8 +105,8 @@ venv.bak/
 # Rope project settings
 .ropeproject
 
-# mkdocs documentation
-/site
+# Esperluette site build cache
+Site/.build/
 
 # mypy
 .mypy_cache/

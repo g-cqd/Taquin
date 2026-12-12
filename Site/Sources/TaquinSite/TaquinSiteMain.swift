@@ -13,6 +13,7 @@ enum TaquinSignals {
     static let solveMeta = Signal("solveMeta", initial: "Click Solve (IDA*) or move tiles with arrows, swipe, or click.")
     static let historyCount = Signal("historyCount", initial: "0")
     static let solutionCount = Signal("solutionCount", initial: "—")
+    static let showHints = Signal("showHints", initial: false)
 
     static let isWonExpr = Derived<Bool>("wonFlag", disorder <= 0)
 
@@ -20,7 +21,8 @@ enum TaquinSignals {
         LiveIR(
             signals: [
                 moves.decl, manhattan.decl, disorder.decl, inversions.decl,
-                gridLabel.decl, statusText.decl, solveMeta.decl, historyCount.decl, solutionCount.decl
+                gridLabel.decl, statusText.decl, solveMeta.decl, historyCount.decl, solutionCount.decl,
+                showHints.decl
             ],
             derived: [isWonExpr.decl],
             bindings: [
@@ -33,7 +35,8 @@ enum TaquinSignals {
                 .text(bindingID: "tq-solve-meta", expr: solveMeta.node),
                 .text(bindingID: "tq-history-count", expr: historyCount.node),
                 .text(bindingID: "tq-solution-count", expr: solutionCount.node),
-                .classToggle(bindingID: "tq-status-pill", token: TaquinTheme.tqStatusWon, when: isWonExpr.node)
+                .classToggle(bindingID: "tq-status-pill", token: TaquinTheme.tqStatusWon, when: isWonExpr.node),
+                .classToggle(bindingID: "tq-board", token: TaquinTheme.tqHintsOn, when: showHints.node)
             ]
         )
     }
@@ -156,7 +159,8 @@ struct TaquinHomePage: Page {
                         div(
                             id: "tq-board",
                             classes: .class(TaquinTheme.tqBoard),
-                            .role(.group)
+                            .role(.group),
+                            .data("es-b", "tq-board")
                         ) {}
                         .ariaLabel("Taquin sliding puzzle")
 
@@ -187,6 +191,17 @@ struct TaquinHomePage: Page {
                                 .type("button"),
                                 .disabled
                             ) { "Reset" }
+                        }
+
+                        div(classes: .class(TaquinTheme.tqHintToggle)) {
+                            input(
+                                type: "checkbox",
+                                id: "tq-toggle-hints",
+                                classes: .class(TaquinTheme.tqHintCheck)
+                            )
+                            label(for: "tq-toggle-hints") {
+                                "Highlight placed tiles"
+                            }
                         }
 
                         p(classes: .class(TaquinTheme.tqTelemetry)) {
@@ -273,7 +288,7 @@ struct TaquinHomePage: Page {
                 """
                 <template id="tq-css-anchors">
                   <span class="tq-status tq-status-won"></span>
-                  <div class="tq-board tq-board-compact tq-board-dense tq-board-micro">
+                  <div class="tq-board tq-board-compact tq-board-dense tq-board-micro tq-hints-on">
                     <button class="tq-tile tq-tile-movable tq-tile-home"></button>
                     <button class="tq-tile tq-tile-empty"></button>
                   </div>

@@ -34,6 +34,7 @@ const btnPlay = document.getElementById("tq-btn-play");
 const btnReset = document.getElementById("tq-btn-reset");
 const btnSizeDec = document.getElementById("tq-size-dec");
 const btnSizeInc = document.getElementById("tq-size-inc");
+const toggleHints = document.getElementById("tq-toggle-hints");
 const tabSolution = document.getElementById("tq-tab-solution");
 const tabHistory = document.getElementById("tq-tab-history");
 
@@ -475,6 +476,12 @@ window.addEventListener("keydown", (e) => {
 
 tabSolution.addEventListener("click", () => setActiveTab("solution"));
 tabHistory.addEventListener("click", () => setActiveTab("history"));
+if (toggleHints) {
+  toggleHints.checked = false;
+  toggleHints.addEventListener("change", () => {
+    rt.set("showHints", Boolean(toggleHints.checked));
+  });
+}
 btnSizeDec.addEventListener("click", () => { if (width > MIN_WIDTH) generateNew(width - 1); });
 btnSizeInc.addEventListener("click", () => { if (width < MAX_WIDTH) generateNew(width + 1); });
 btnNew.addEventListener("click", () => generateNew(width));

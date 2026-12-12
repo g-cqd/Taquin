@@ -108,6 +108,7 @@ export function boot(ctx = {}) {
   rt.defSignal("solveMeta", "Click Solve (IDA*) or move tiles with arrows, swipe, or click.");
   rt.defSignal("historyCount", "0");
   rt.defSignal("solutionCount", "—");
+  rt.defSignal("showHints", false);
   rt.defDerived("wonFlag", () => (rt.get("disorder") <= 0));
   rt.bindText("tq-val-moves", () => rt.get("moves"));
   rt.bindText("tq-val-manhattan", () => rt.get("manhattan"));
@@ -119,6 +120,7 @@ export function boot(ctx = {}) {
   rt.bindText("tq-history-count", () => rt.get("historyCount"));
   rt.bindText("tq-solution-count", () => rt.get("solutionCount"));
   rt.bindClass("tq-status-pill", "tq-status-won", () => Boolean(rt.get("wonFlag")));
+  rt.bindClass("tq-board", "tq-hints-on", () => Boolean(rt.get("showHints")));
   rt.start();
   return rt;
 }
@@ -150,6 +152,7 @@ const btnPlay = document.getElementById("tq-btn-play");
 const btnReset = document.getElementById("tq-btn-reset");
 const btnSizeDec = document.getElementById("tq-size-dec");
 const btnSizeInc = document.getElementById("tq-size-inc");
+const toggleHints = document.getElementById("tq-toggle-hints");
 const tabSolution = document.getElementById("tq-tab-solution");
 const tabHistory = document.getElementById("tq-tab-history");
 
@@ -591,6 +594,12 @@ window.addEventListener("keydown", (e) => {
 
 tabSolution.addEventListener("click", () => setActiveTab("solution"));
 tabHistory.addEventListener("click", () => setActiveTab("history"));
+if (toggleHints) {
+  toggleHints.checked = false;
+  toggleHints.addEventListener("change", () => {
+    rt.set("showHints", Boolean(toggleHints.checked));
+  });
+}
 btnSizeDec.addEventListener("click", () => { if (width > MIN_WIDTH) generateNew(width - 1); });
 btnSizeInc.addEventListener("click", () => { if (width < MAX_WIDTH) generateNew(width + 1); });
 btnNew.addEventListener("click", () => generateNew(width));

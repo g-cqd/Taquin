@@ -23,6 +23,9 @@ internal import Esperluette
     "tq-board-compact",
     "tq-board-dense",
     "tq-board-micro",
+    "tq-hints-on",
+    "tq-hint-toggle",
+    "tq-hint-check",
     "tq-tile",
     "tq-tile-movable",
     "tq-tile-empty",
@@ -69,6 +72,7 @@ enum TaquinTheme {
         tqBoardCompact.name,
         tqBoardDense.name,
         tqBoardMicro.name,
+        tqHintsOn.name,
         tqTile.name,
         tqTileMovable.name,
         tqTileEmpty.name,
@@ -317,10 +321,29 @@ enum TaquinTheme {
                 Rule(.compound([.class(tqTileMovable), .pseudoClass("active")])) {
                     custom("transform", "scale(0.97)")
                 }
-                Rule(tqTileHome) {
+                // Only highlight tiles in their solved slot when the user opts into the hint toggle (off by default)
+                Rule(.class(tqHintsOn) >> .class(tqTileHome)) {
                     background(Vars.tileHomeBg)
                     color(Vars.tileHomeFg)
                     borderColor(Vars.tileHomeBg)
+                }
+                Rule(tqHintToggle) {
+                    display(.inlineFlex)
+                    alignItems(.center)
+                    gap(0.45.rem)
+                    justifyContent(.center)
+                    fontFamily(ThemeVars.fontMono)
+                    fontSize(0.75.rem)
+                    color(ThemeVars.muted)
+                    cursor(.pointer)
+                    custom("user-select", "none")
+                    Hover { color(ThemeVars.fg) }
+                }
+                Rule(tqHintCheck) {
+                    width(14.px)
+                    height(14.px)
+                    cursor(.pointer)
+                    custom("accent-color", "var(--fg)")
                 }
                 Rule(tqTileEmpty) {
                     background(.transparent)

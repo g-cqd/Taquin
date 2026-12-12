@@ -20,6 +20,8 @@ Loading WebAssembly…
 
 New BoardSolve (IDA\*)StepPlayReset
 
+Highlight placed tiles
+
 Click Solve (IDA\*) or move tiles with arrows, swipe, or click.
 
 Moves 0

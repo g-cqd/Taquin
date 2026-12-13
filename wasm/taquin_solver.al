@@ -78,16 +78,6 @@ struct SolverWidth4: PackedBoardOps {
     }
 }
 
-/// Compact search-frontier state passed by value into `ida_dfs` (keeps parameter count minimal).
-struct IdaNode {
-    let board: u64
-    let blank: usize
-    let md: u32
-    let lc: u32
-    let g: u32
-    let last_dir: u8 = 4
-}
-
 /// Purely generic generator & optimal IDA* solver (`TaquinEngine<SolverWidth3>`, `TaquinEngine<SolverWidth4>`).
 pub struct TaquinEngine<W: PackedBoardOps> {
     pub fun inf() -> u32 { 0x7FFFFFFF }
@@ -117,37 +107,49 @@ pub struct TaquinEngine<W: PackedBoardOps> {
         checksum
     }
 
-    fun ida_dfs(_ node: IdaNode, bound: u32, mut path_out: Span<u8>, mut stats: Span<u64>) -> u32
+    fun ida_dfs(
+        _ board: u64,
+        blank: usize,
+        md: u32,
+        lc: u32,
+        g: u32,
+        bound: u32,
+        last_dir: u8,
+        mut path_out: Span<u8>,
+        mut stats: Span<u64>,
+    ) -> u32
     spec { effects div } {
         stats[0] = stats[0] +% 1
-        let f: u32 = node.g +% node.md +% node.lc
+        let f: u32 = g +% md +% lc
         if f > bound { return f }
-        if node.md == 0 {
-            stats[1] = node.g as u64
+        if md == 0 {
+            stats[1] = g as u64
             return 0
         }
         let cells: usize = W.width() * W.width()
         var min_over: u32 = TaquinEngine<W>.inf()
         for d in 0..4 {
             let dir: u8 = d as u8
-            if node.last_dir < 4 && dir == (node.last_dir ^ 1) { continue }
-            let next: usize = W.step_blank(node.blank, dir: dir)
+            if last_dir < 4 && dir == (last_dir ^ 1) { continue }
+            let next: usize = W.step_blank(blank, dir: dir)
             if next < cells {
-                let tile: u8 = W.get_tile(node.board, at: next)
-                let next_board: u64 = W.slide_blank(node.board, blank: node.blank, next: next)
-                let next_md: u32 = (node.md -% W.tile_md(tile, at: next)) +% W.tile_md(tile, at: node.blank)
-                let next_lc: u32 = W.next_lc(node.board, next_board, blank: node.blank, next: next, dir: dir, lc: node.lc)
-                let child = IdaNode(
-                    board: next_board,
+                let tile: u8 = W.get_tile(board, at: next)
+                let next_board: u64 = W.slide_blank(board, blank: blank, next: next)
+                let next_md: u32 = (md -% W.tile_md(tile, at: next)) +% W.tile_md(tile, at: blank)
+                let next_lc: u32 = W.next_lc(board, next_board, blank: blank, next: next, dir: dir, lc: lc)
+                let t: u32 = TaquinEngine<W>.ida_dfs(
+                    next_board,
                     blank: next,
                     md: next_md,
                     lc: next_lc,
-                    g: node.g +% 1,
+                    g: g +% 1,
+                    bound: bound,
                     last_dir: dir,
+                    mut path_out,
+                    mut stats,
                 )
-                let t: u32 = TaquinEngine<W>.ida_dfs(child, bound: bound, mut path_out, mut stats)
                 if t == 0 {
-                    path_out[node.g as usize] = dir
+                    path_out[g as usize] = dir
                     return 0
                 }
                 if t < min_over { min_over = t }
@@ -164,10 +166,10 @@ pub struct TaquinEngine<W: PackedBoardOps> {
             stats[1] = 0
             return 0
         }
-        let root = IdaNode(board: board, blank: W.find_blank(board), md: md, lc: lc, g: 0)
+        let blank: usize = W.find_blank(board)
         var bound: u32 = md +% lc
         for true {
-            let t: u32 = TaquinEngine<W>.ida_dfs(root, bound: bound, mut path_out, mut stats)
+            let t: u32 = TaquinEngine<W>.ida_dfs(board, blank: blank, md: md, lc: lc, g: 0, bound: bound, last_dir: 4, mut path_out, mut stats)
             if t == 0 { return stats[1] as u32 }
             if t >= TaquinEngine<W>.inf() { return TaquinEngine<W>.inf() }
             bound = t

@@ -8,16 +8,20 @@ native "al" fun Taquin__Width4__slide_blank(_ board: u64, blank: usize, next: us
 native "al" fun Taquin__Width4__find_blank(_ board: u64) -> usize
 native "al" fun Taquin__Width4__step_blank(_ blank: usize, dir: u8) -> usize
 
-/// Compact IDA* + Walking Distance node state passed by value (eliminates 14-arg parameter sprawl).
-struct WdNode {
-    let board: u64
-    let blank: usize
-    let wd_r: u16
-    let wd_c: u16
-    let md_x: u32
-    let md_y: u32
-    let g: u32
-    let last_dir: u8 = 4
+/// 60-bit register-packed IDA*+WD search state (wd_r:16 | wd_c:16 | blank:4 | md_x:7 | md_y:7 | g:7 | last_dir:3).
+struct WdState {
+    fun pack(blank: usize, wd_r: u16, wd_c: u16, md_x: u32, md_y: u32, g: u32, last_dir: u8 = 4) -> u64 {
+        let lo: u64 = (wd_r as u64) | ((wd_c as u64) << 16) | ((blank as u64) << 32)
+        let hi: u64 = ((md_x as u64) << 36) | ((md_y as u64) << 43) | ((g as u64) << 50) | ((last_dir as u64) << 57)
+        lo | hi
+    }
+    fun wd_r(_ s: u64) -> u16 { (s & 0xFFFF) as u16 }
+    fun wd_c(_ s: u64) -> u16 { ((s >> 16) & 0xFFFF) as u16 }
+    fun blank(_ s: u64) -> usize { ((s >> 32) & 15) as usize }
+    fun md_x(_ s: u64) -> u32 { ((s >> 36) & 127) as u32 }
+    fun md_y(_ s: u64) -> u32 { ((s >> 43) & 127) as u32 }
+    fun g(_ s: u64) -> u32 { ((s >> 50) & 127) as u32 }
+    fun last_dir(_ s: u64) -> u8 { ((s >> 57) & 7) as u8 }
 }
 
 /// Stateful Lemire (2019) unbiased multiply-high sampler for fast 4×4 generation.
@@ -211,11 +215,11 @@ pub struct WalkingDistance {
         wd_link[(wd_c as usize) * 8 + (dir == 0 ? gc : (4 + gc))]
     }
 
-    fun fused_h(_ node: WdNode, wdr: u32, wdc: u32, bound: u32 = 255) -> u32 {
+    fun fused_h(_ board: u64, wdr: u32, wdc: u32, md_x: u32, md_y: u32, g: u32, bound: u32 = 255) -> u32 {
         let base_wd: u32 = wdr +% wdc
-        if (node.g +% base_wd) > bound { return base_wd }
-        let v_lc: u32 = node.md_y +% WalkingDistance.lc_rows(node.board)
-        let h_lc: u32 = node.md_x +% WalkingDistance.lc_cols(node.board)
+        if (g +% base_wd) > bound { return base_wd }
+        let v_lc: u32 = md_y +% WalkingDistance.lc_rows(board)
+        let h_lc: u32 = md_x +% WalkingDistance.lc_cols(board)
         (wdr > v_lc ? wdr : v_lc) +% (wdc > h_lc ? wdc : h_lc)
     }
 
@@ -231,39 +235,44 @@ pub struct WalkingDistance {
         (md_y -% WalkingDistance.abs_diff((from >> 2) as u32, gy)) +% WalkingDistance.abs_diff((to >> 2) as u32, gy)
     }
 
-    fun ida_wd_dfs(_ node: WdNode, bound: u32, max_nodes: u64, _ wd_dist: Span<u8>, _ wd_link: Span<u16>, mut path_out: Span<u8>, mut stats: Span<u64>) -> u32
+    fun ida_wd_dfs(_ board: u64, state: u64, bound: u32, max_nodes: u64, _ wd_dist: Span<u8>, _ wd_link: Span<u16>, mut path_out: Span<u8>, mut stats: Span<u64>) -> u32
     spec { effects div } {
         stats[0] = stats[0] +% 1
         if stats[0] > max_nodes { return 0x7FFFFFFE }
-        let wdr: u32 = wd_dist[node.wd_r as usize] as u32
-        let wdc: u32 = wd_dist[node.wd_c as usize] as u32
-        let h: u32 = WalkingDistance.fused_h(node, wdr: wdr, wdc: wdc, bound: bound)
-        let f: u32 = node.g +% h
+        let wd_r: u16 = WdState.wd_r(state)
+        let wd_c: u16 = WdState.wd_c(state)
+        let blank: usize = WdState.blank(state)
+        let md_x: u32 = WdState.md_x(state)
+        let md_y: u32 = WdState.md_y(state)
+        let g: u32 = WdState.g(state)
+        let last_dir: u8 = WdState.last_dir(state)
+        let h: u32 = WalkingDistance.fused_h(board, wdr: wd_dist[wd_r as usize] as u32, wdc: wd_dist[wd_c as usize] as u32, md_x: md_x, md_y: md_y, g: g, bound: bound)
+        let f: u32 = g +% h
         if f > bound { return f }
-        if (node.md_x +% node.md_y) == 0 {
-            stats[1] = node.g as u64
+        if (md_x +% md_y) == 0 {
+            stats[1] = g as u64
             return 0
         }
         var min_over: u32 = 0x7FFFFFFF
         for d in 0..4 {
             let dir: u8 = d as u8
-            if node.last_dir < 4 && dir == (node.last_dir ^ 1) { continue }
-            let nxt: usize = Taquin__Width4__step_blank(node.blank, dir: dir)
+            if last_dir < 4 && dir == (last_dir ^ 1) { continue }
+            let nxt: usize = Taquin__Width4__step_blank(blank, dir: dir)
             if nxt >= 16 { continue }
-            let tile: u8 = Taquin__Width4__get_tile(node.board, at: nxt)
-            let child = WdNode(
-                board: Taquin__Width4__slide_blank(node.board, blank: node.blank, next: nxt),
+            let tile: u8 = Taquin__Width4__get_tile(board, at: nxt)
+            let nb: u64 = Taquin__Width4__slide_blank(board, blank: blank, next: nxt)
+            let next_state: u64 = WdState.pack(
                 blank: nxt,
-                wd_r: WalkingDistance.next_wd_r(wd_r: node.wd_r, dir: dir, tile: tile, wd_link),
-                wd_c: WalkingDistance.next_wd_c(wd_c: node.wd_c, dir: dir, tile: tile, wd_link),
-                md_x: WalkingDistance.next_md_x(md_x: node.md_x, tile: tile, from: nxt, to: node.blank, dir: dir),
-                md_y: WalkingDistance.next_md_y(md_y: node.md_y, tile: tile, from: nxt, to: node.blank, dir: dir),
-                g: node.g +% 1,
+                wd_r: WalkingDistance.next_wd_r(wd_r: wd_r, dir: dir, tile: tile, wd_link),
+                wd_c: WalkingDistance.next_wd_c(wd_c: wd_c, dir: dir, tile: tile, wd_link),
+                md_x: WalkingDistance.next_md_x(md_x: md_x, tile: tile, from: nxt, to: blank, dir: dir),
+                md_y: WalkingDistance.next_md_y(md_y: md_y, tile: tile, from: nxt, to: blank, dir: dir),
+                g: g +% 1,
                 last_dir: dir,
             )
-            let t: u32 = WalkingDistance.ida_wd_dfs(child, bound: bound, max_nodes: max_nodes, wd_dist, wd_link, mut path_out, mut stats)
+            let t: u32 = WalkingDistance.ida_wd_dfs(nb, state: next_state, bound: bound, max_nodes: max_nodes, wd_dist, wd_link, mut path_out, mut stats)
             if t == 0 {
-                path_out[node.g as usize] = dir
+                path_out[g as usize] = dir
                 return 0
             }
             if t == 0x7FFFFFFE { return 0x7FFFFFFE }
@@ -280,18 +289,12 @@ pub struct WalkingDistance {
             stats[1] = 0
             return 0
         }
-        let root = WdNode(
-            board: board,
-            blank: Taquin__Width4__find_blank(board),
-            wd_r: WalkingDistance.lookup_id(WalkingDistance.row_histogram(board), ht_keys, ht_ids),
-            wd_c: WalkingDistance.lookup_id(WalkingDistance.col_histogram(board), ht_keys, ht_ids),
-            md_x: md_x,
-            md_y: md_y,
-            g: 0,
-        )
-        var bound: u32 = WalkingDistance.fused_h(root, wdr: wd_dist[root.wd_r as usize] as u32, wdc: wd_dist[root.wd_c as usize] as u32)
+        let wd_r: u16 = WalkingDistance.lookup_id(WalkingDistance.row_histogram(board), ht_keys, ht_ids)
+        let wd_c: u16 = WalkingDistance.lookup_id(WalkingDistance.col_histogram(board), ht_keys, ht_ids)
+        let root_state: u64 = WdState.pack(blank: Taquin__Width4__find_blank(board), wd_r: wd_r, wd_c: wd_c, md_x: md_x, md_y: md_y, g: 0)
+        var bound: u32 = WalkingDistance.fused_h(board, wdr: wd_dist[wd_r as usize] as u32, wdc: wd_dist[wd_c as usize] as u32, md_x: md_x, md_y: md_y, g: 0)
         for true {
-            let t: u32 = WalkingDistance.ida_wd_dfs(root, bound: bound, max_nodes: max_nodes, wd_dist, wd_link, mut path_out, mut stats)
+            let t: u32 = WalkingDistance.ida_wd_dfs(board, state: root_state, bound: bound, max_nodes: max_nodes, wd_dist, wd_link, mut path_out, mut stats)
             if t == 0 { return stats[1] as u32 }
             if t >= 0x7FFFFFFE { return t }
             bound = t

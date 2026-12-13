@@ -8,6 +8,36 @@ native "al" fun Taquin__Width4__slide_blank(_ board: u64, blank: usize, next: us
 native "al" fun Taquin__Width4__find_blank(_ board: u64) -> usize
 native "al" fun Taquin__Width4__step_blank(_ blank: usize, dir: u8) -> usize
 
+/// Compact IDA* + Walking Distance node state passed by value (eliminates 14-arg parameter sprawl).
+struct WdNode {
+    let board: u64
+    let blank: usize
+    let wd_r: u16
+    let wd_c: u16
+    let md_x: u32
+    let md_y: u32
+    let g: u32
+    let last_dir: u8 = 4
+}
+
+/// Stateful Lemire (2019) unbiased multiply-high sampler for fast 4×4 generation.
+struct WdRng {
+    var state: u64
+
+    fun next_bounded(mut self, _ limit: u64) -> usize
+    spec { effects div } {
+        var m: u64 = 0
+        for true {
+            self.state = SplitMix64__step(self.state)
+            let r: u64 = SplitMix64__mix(self.state) & 0xFFFFFFFF
+            m = r *% limit
+            let lo: u64 = m & 0xFFFFFFFF
+            if lo >= limit || lo >= ((0x100000000 -% limit) % limit) { break }
+        }
+        (m >> 32) as usize
+    }
+}
+
 /// Lemire (2019, DOI:10.1145/3230636) + Johnson-Story (1879, DOI:10.2307/2369492) O(1) parity
 /// bijection generator + Takahashi (1999) 24,964-state Walking Distance fused with axis-decomposed
 /// Linear Conflict (Hansson-Mayer-Yung 1992, DOI:10.1016/0020-0255(92)90070-O):
@@ -17,10 +47,7 @@ pub struct WalkingDistance {
     fun abs_diff(_ a: u32, _ b: u32) -> u32 { a >= b ? (a - b) : (b - a) }
     fun hash_slot(_ key: u64) -> usize { (SplitMix64__mix(key) & 65535) as usize }
 
-    fun intern_state(
-        _ key: u64, dist: u8, mut ht_keys: Span<u64>, mut ht_ids: Span<u16>,
-        mut queue: Span<u64>, mut wd_dist: Span<u8>, mut count_buf: Span<u64>,
-    ) -> u16
+    fun intern_state(_ key: u64, dist: u8, mut ht_keys: Span<u64>, mut ht_ids: Span<u16>, mut queue: Span<u64>, mut wd_dist: Span<u8>, mut count_buf: Span<u64>) -> u16
     spec { effects div } {
         var slot: usize = WalkingDistance.hash_slot(key)
         for true {
@@ -49,10 +76,7 @@ pub struct WalkingDistance {
         3
     }
 
-    fun expand_wd_state(
-        cur_id: usize, mut ht_keys: Span<u64>, mut ht_ids: Span<u16>,
-        mut queue: Span<u64>, mut wd_dist: Span<u8>, mut wd_link: Span<u16>, mut count_buf: Span<u64>,
-    )
+    fun expand_wd_state(cur_id: usize, mut ht_keys: Span<u64>, mut ht_ids: Span<u16>, mut queue: Span<u64>, mut wd_dist: Span<u8>, mut wd_link: Span<u16>, mut count_buf: Span<u64>)
     spec { effects div } {
         let state: u64 = queue[cur_id]
         let next_dist: u8 = wd_dist[cur_id] +% 1
@@ -83,10 +107,7 @@ pub struct WalkingDistance {
         }
     }
 
-    pub fun init_tables(
-        mut ht_keys: Span<u64>, mut ht_ids: Span<u16>, mut queue: Span<u64>,
-        mut wd_dist: Span<u8>, mut wd_link: Span<u16>, mut count_buf: Span<u64>,
-    ) -> u32
+    pub fun init_tables(mut ht_keys: Span<u64>, mut ht_ids: Span<u16>, mut queue: Span<u64>, mut wd_dist: Span<u8>, mut wd_link: Span<u16>, mut count_buf: Span<u64>) -> u32
     spec { effects div } {
         for i in 0..65536 { ht_keys[i] = 0 }
         count_buf[0] = 0
@@ -190,11 +211,11 @@ pub struct WalkingDistance {
         wd_link[(wd_c as usize) * 8 + (dir == 0 ? gc : (4 + gc))]
     }
 
-    fun fused_h(_ board: u64, wdr: u32, wdc: u32, md_x: u32, md_y: u32, g: u32, bound: u32) -> u32 {
+    fun fused_h(_ node: WdNode, wdr: u32, wdc: u32, bound: u32 = 255) -> u32 {
         let base_wd: u32 = wdr +% wdc
-        if (g +% base_wd) > bound { return base_wd }
-        let v_lc: u32 = md_y +% WalkingDistance.lc_rows(board)
-        let h_lc: u32 = md_x +% WalkingDistance.lc_cols(board)
+        if (node.g +% base_wd) > bound { return base_wd }
+        let v_lc: u32 = node.md_y +% WalkingDistance.lc_rows(node.board)
+        let h_lc: u32 = node.md_x +% WalkingDistance.lc_cols(node.board)
         (wdr > v_lc ? wdr : v_lc) +% (wdc > h_lc ? wdc : h_lc)
     }
 
@@ -210,36 +231,39 @@ pub struct WalkingDistance {
         (md_y -% WalkingDistance.abs_diff((from >> 2) as u32, gy)) +% WalkingDistance.abs_diff((to >> 2) as u32, gy)
     }
 
-    fun ida_wd_dfs(
-        _ board: u64, blank: usize, wd_r: u16, wd_c: u16, md_x: u32, md_y: u32,
-        g: u32, bound: u32, last_dir: u8, max_nodes: u64,
-        _ wd_dist: Span<u8>, _ wd_link: Span<u16>, mut path_out: Span<u8>, mut stats: Span<u64>,
-    ) -> u32
+    fun ida_wd_dfs(_ node: WdNode, bound: u32, max_nodes: u64, _ wd_dist: Span<u8>, _ wd_link: Span<u16>, mut path_out: Span<u8>, mut stats: Span<u64>) -> u32
     spec { effects div } {
         stats[0] = stats[0] +% 1
         if stats[0] > max_nodes { return 0x7FFFFFFE }
-        let h: u32 = WalkingDistance.fused_h(board, wdr: wd_dist[wd_r as usize] as u32, wdc: wd_dist[wd_c as usize] as u32, md_x: md_x, md_y: md_y, g: g, bound: bound)
-        let f: u32 = g +% h
+        let wdr: u32 = wd_dist[node.wd_r as usize] as u32
+        let wdc: u32 = wd_dist[node.wd_c as usize] as u32
+        let h: u32 = WalkingDistance.fused_h(node, wdr: wdr, wdc: wdc, bound: bound)
+        let f: u32 = node.g +% h
         if f > bound { return f }
-        if (md_x +% md_y) == 0 {
-            stats[1] = g as u64
+        if (node.md_x +% node.md_y) == 0 {
+            stats[1] = node.g as u64
             return 0
         }
         var min_over: u32 = 0x7FFFFFFF
         for d in 0..4 {
             let dir: u8 = d as u8
-            if last_dir < 4 && dir == (last_dir ^ 1) { continue }
-            let nxt: usize = Taquin__Width4__step_blank(blank, dir: dir)
+            if node.last_dir < 4 && dir == (node.last_dir ^ 1) { continue }
+            let nxt: usize = Taquin__Width4__step_blank(node.blank, dir: dir)
             if nxt >= 16 { continue }
-            let tile: u8 = Taquin__Width4__get_tile(board, at: nxt)
-            let nb: u64 = Taquin__Width4__slide_blank(board, blank: blank, next: nxt)
-            let nmx: u32 = WalkingDistance.next_md_x(md_x: md_x, tile: tile, from: nxt, to: blank, dir: dir)
-            let nmy: u32 = WalkingDistance.next_md_y(md_y: md_y, tile: tile, from: nxt, to: blank, dir: dir)
-            let nwr: u16 = WalkingDistance.next_wd_r(wd_r: wd_r, dir: dir, tile: tile, wd_link)
-            let nwc: u16 = WalkingDistance.next_wd_c(wd_c: wd_c, dir: dir, tile: tile, wd_link)
-            let t: u32 = WalkingDistance.ida_wd_dfs(nb, blank: nxt, wd_r: nwr, wd_c: nwc, md_x: nmx, md_y: nmy, g: g +% 1, bound: bound, last_dir: dir, max_nodes: max_nodes, wd_dist, wd_link, mut path_out, mut stats)
+            let tile: u8 = Taquin__Width4__get_tile(node.board, at: nxt)
+            let child = WdNode(
+                board: Taquin__Width4__slide_blank(node.board, blank: node.blank, next: nxt),
+                blank: nxt,
+                wd_r: WalkingDistance.next_wd_r(wd_r: node.wd_r, dir: dir, tile: tile, wd_link),
+                wd_c: WalkingDistance.next_wd_c(wd_c: node.wd_c, dir: dir, tile: tile, wd_link),
+                md_x: WalkingDistance.next_md_x(md_x: node.md_x, tile: tile, from: nxt, to: node.blank, dir: dir),
+                md_y: WalkingDistance.next_md_y(md_y: node.md_y, tile: tile, from: nxt, to: node.blank, dir: dir),
+                g: node.g +% 1,
+                last_dir: dir,
+            )
+            let t: u32 = WalkingDistance.ida_wd_dfs(child, bound: bound, max_nodes: max_nodes, wd_dist, wd_link, mut path_out, mut stats)
             if t == 0 {
-                path_out[g as usize] = dir
+                path_out[node.g as usize] = dir
                 return 0
             }
             if t == 0x7FFFFFFE { return 0x7FFFFFFE }
@@ -248,10 +272,7 @@ pub struct WalkingDistance {
         min_over
     }
 
-    pub fun solve_4x4_wd(
-        _ board: u64, max_nodes: u64, _ ht_keys: Span<u64>, _ ht_ids: Span<u16>,
-        _ wd_dist: Span<u8>, _ wd_link: Span<u16>, mut path_out: Span<u8>, mut stats: Span<u64>,
-    ) -> u32
+    pub fun solve_4x4_wd(_ board: u64, max_nodes: u64, _ ht_keys: Span<u64>, _ ht_ids: Span<u16>, _ wd_dist: Span<u8>, _ wd_link: Span<u16>, mut path_out: Span<u8>, mut stats: Span<u64>) -> u32
     spec { effects div } {
         let md_x: u32 = WalkingDistance.md_x_total(board)
         let md_y: u32 = WalkingDistance.md_y_total(board)
@@ -259,12 +280,18 @@ pub struct WalkingDistance {
             stats[1] = 0
             return 0
         }
-        let wd_r: u16 = WalkingDistance.lookup_id(WalkingDistance.row_histogram(board), ht_keys, ht_ids)
-        let wd_c: u16 = WalkingDistance.lookup_id(WalkingDistance.col_histogram(board), ht_keys, ht_ids)
-        let blank: usize = Taquin__Width4__find_blank(board)
-        var bound: u32 = WalkingDistance.fused_h(board, wdr: wd_dist[wd_r as usize] as u32, wdc: wd_dist[wd_c as usize] as u32, md_x: md_x, md_y: md_y, g: 0, bound: 255)
+        let root = WdNode(
+            board: board,
+            blank: Taquin__Width4__find_blank(board),
+            wd_r: WalkingDistance.lookup_id(WalkingDistance.row_histogram(board), ht_keys, ht_ids),
+            wd_c: WalkingDistance.lookup_id(WalkingDistance.col_histogram(board), ht_keys, ht_ids),
+            md_x: md_x,
+            md_y: md_y,
+            g: 0,
+        )
+        var bound: u32 = WalkingDistance.fused_h(root, wdr: wd_dist[root.wd_r as usize] as u32, wdc: wd_dist[root.wd_c as usize] as u32)
         for true {
-            let t: u32 = WalkingDistance.ida_wd_dfs(board, blank: blank, wd_r: wd_r, wd_c: wd_c, md_x: md_x, md_y: md_y, g: 0, bound: bound, last_dir: 4, max_nodes: max_nodes, wd_dist, wd_link, mut path_out, mut stats)
+            let t: u32 = WalkingDistance.ida_wd_dfs(root, bound: bound, max_nodes: max_nodes, wd_dist, wd_link, mut path_out, mut stats)
             if t == 0 { return stats[1] as u32 }
             if t >= 0x7FFFFFFE { return t }
             bound = t
@@ -274,7 +301,7 @@ pub struct WalkingDistance {
 
     pub fun generate_4x4_fast(seed: u64, mut out: Span<u64>) -> u64
     spec { effects div } {
-        var st: u64 = seed
+        var rng = WdRng(state: seed)
         var checksum: u64 = 0
         for idx in 0..out.len {
             var b: u64 = 0x0FEDCBA987654321
@@ -282,19 +309,10 @@ pub struct WalkingDistance {
             var blank: usize = 15
             var rem: usize = 15
             for rem > 0 {
-                let s: u64 = (rem + 1) as u64
-                var m: u64 = 0
-                for true {
-                    st = SplitMix64__step(st)
-                    let r: u64 = SplitMix64__mix(st) & 0xFFFFFFFF
-                    m = r *% s
-                    let lo: u64 = m & 0xFFFFFFFF
-                    if lo >= s || lo >= ((0x100000000 -% s) % s) { break }
-                }
-                let j: usize = (m >> 32) as usize
+                let j: usize = rng.next_bounded((rem + 1) as u64)
                 if j != rem {
                     b = Taquin__Width4__swap_cells(b, rem, j)
-                    parity = parity ^ 1
+                    parity ^= 1
                     if blank == rem { blank = j } else if blank == j { blank = rem }
                 }
                 rem -= 1
@@ -306,7 +324,7 @@ pub struct WalkingDistance {
                 b = Taquin__Width4__swap_cells(b, a, c)
             }
             out[idx] = b
-            checksum = checksum ^ b
+            checksum ^= b
         }
         checksum
     }

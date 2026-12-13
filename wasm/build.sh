@@ -24,7 +24,8 @@ echo "=== 1. Lint & FormalSAT Verify al sources ==="
 "$AL" lint "$ROOT/wasm/taquin_constructive.al"
 "$AL" lint "$ROOT/wasm/taquin_wd.al"
 "$AL" verify "$ROOT/wasm/taquin_board.al" >/dev/null
-echo "FormalSAT verify: taquin_board.al proven"
+"$AL" test "$ROOT/wasm/taquin_board.al" >/dev/null
+echo "FormalSAT verify & native tests: taquin_board.al proven"
 
 echo "=== 2. Emit Lane-2 LLVM IR from al ==="
 "$AL" build "$ROOT/wasm/taquin_board.al" --target llvm -o "$TMP/board.ll" >/dev/null

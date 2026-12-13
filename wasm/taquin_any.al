@@ -4,6 +4,24 @@ draft mod aemi.benchmarks.taquin_any
 native fun SplitMix64__step(_ state: u64) -> u64
 native fun SplitMix64__mix(_ state: u64) -> u64
 
+/// Stateful Lemire (2019) unbiased multiply-high sampler over SplitMix64 (`var rng: LemireRng = seed`).
+struct LemireRng {
+    var state: u64
+
+    fun next_bounded(mut self, _ limit: u64) -> usize
+    spec { effects div } {
+        var m: u64 = 0
+        for true {
+            self.state = SplitMix64__step(self.state)
+            let r: u64 = SplitMix64__mix(self.state) & 0xFFFFFFFF
+            m = r *% limit
+            let lo: u64 = m & 0xFFFFFFFF
+            if lo >= limit || lo >= ((0x100000000 -% limit) % limit) { break }
+        }
+        (m >> 32) as usize
+    }
+}
+
 /// Arbitrary `N × N` (`3 <= N <= 10`) board representation, metrics, and uniform Fisher-Yates
 /// solvable board generator compiled to WebAssembly.
 pub struct TaquinAny {
@@ -67,10 +85,12 @@ pub struct TaquinAny {
     pub fun step_blank(_ blank: usize, dir: u8, width: usize) -> usize {
         let x: usize = blank % width
         let y: usize = blank / width
-        if dir == 0 { return x > 0 ? (blank - 1) : 255 }
-        if dir == 1 { return (x + 1) < width ? (blank + 1) : 255 }
-        if dir == 2 { return y > 0 ? (blank - width) : 255 }
-        (y + 1) < width ? (blank + width) : 255
+        switch dir {
+            case 0 { x > 0 ? (blank - 1) : 255 }
+            case 1 { (x + 1) < width ? (blank + 1) : 255 }
+            case 2 { y > 0 ? (blank - width) : 255 }
+            default { (y + 1) < width ? (blank + width) : 255 }
+        }
     }
 
     /// Generates a truly uniform random solvable `width × width` board into `out[0..<width*width]`
@@ -81,26 +101,17 @@ pub struct TaquinAny {
         let len: usize = width * width
         for i in 0..(len - 1) { out[i] = (i + 1) as u8 }
         out[len - 1] = 0
-        var st: u64 = seed
+        var rng = LemireRng(state: seed)
         var parity: u32 = 0
         var blank: usize = len - 1
         var rem: usize = len - 1
         for rem > 0 {
-            let s: u64 = (rem + 1) as u64
-            var m: u64 = 0
-            for true {
-                st = SplitMix64__step(st)
-                let r: u64 = SplitMix64__mix(st) & 0xFFFFFFFF
-                m = r *% s
-                let lo: u64 = m & 0xFFFFFFFF
-                if lo >= s || lo >= ((0x100000000 -% s) % s) { break }
-            }
-            let j: usize = (m >> 32) as usize
+            let j: usize = rng.next_bounded((rem + 1) as u64)
             if j != rem {
                 let tmp: u8 = out[rem]
                 out[rem] = out[j]
                 out[j] = tmp
-                parity = parity ^ 1
+                parity ^= 1
                 if blank == rem { blank = j } else if blank == j { blank = rem }
             }
             rem -= 1

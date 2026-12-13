@@ -17,6 +17,24 @@ pub struct Width4: BoardWidth {
     pub fun goal() -> u64 { 0x0FEDCBA987654321 }
 }
 
+/// Packed 64-bit board wrapper with value equality, integer-literal init, and tile subscripting (`b[pos]`).
+pub struct PackedBoard {
+    pub let bits: u64
+
+    pub fun from_integer_literal(_ raw: i64) -> PackedBoard { PackedBoard(bits: raw as u64) }
+
+    pub operator fun ==(self, _ other: PackedBoard) -> bool
+    spec { ensures result == (self.bits == other.bits) } { self.bits == other.bits }
+
+    pub subscript(self, _ pos: usize) -> u8
+    spec {
+        requires pos < 16
+        ensures  result <= 15
+    } {
+        ((self.bits >> ((pos as u64) * 4)) & 15) as u8
+    }
+}
+
 /// Deterministic SplitMix64 PRNG (byte-for-byte identical across al, Rust, and Swift).
 pub struct SplitMix64 {
     pub fun step(_ state: u64) -> u64 { state +% 0x9E3779B97F4A7C15 }
@@ -64,7 +82,8 @@ pub struct Taquin<W: BoardWidth> {
         (board ^ (tile << sn)) | (tile << sb)
     }
 
-    pub fun find_blank(_ board: u64) -> usize {
+    pub fun find_blank(_ board: u64) -> usize
+    spec { ensures result < W.width() * W.width() } {
         for i in 0..(W.width() * W.width()) {
             if Taquin<W>.get_tile(board, at: i) == 0 { return i }
         }
@@ -180,27 +199,36 @@ pub struct Taquin<W: BoardWidth> {
     } {
         let x: usize = blank % W.width()
         let y: usize = blank / W.width()
-        if dir == 0 { return x > 0 ? (blank - 1) : 99 }
-        if dir == 1 { return (x + 1) < W.width() ? (blank + 1) : 99 }
-        if dir == 2 { return y > 0 ? (blank - W.width()) : 99 }
-        (y + 1) < W.width() ? (blank + W.width()) : 99
+        switch dir {
+            case 0 { x > 0 ? (blank - 1) : 99 }
+            case 1 { (x + 1) < W.width() ? (blank + 1) : 99 }
+            case 2 { y > 0 ? (blank - W.width()) : 99 }
+            default { (y + 1) < W.width() ? (blank + W.width()) : 99 }
+        }
     }
 
-    pub fun next_linear_conflict(_ board: u64, _ next_board: u64, blank: usize, next: usize, dir: u8, lc: u32) -> u32
+    pub fun next_linear_conflict(
+        _ board: u64,
+        _ next_board: u64,
+        blank: usize,
+        next: usize,
+        dir: u8,
+        lc: u32,
+    ) -> u32
     spec {
         requires blank < W.width() * W.width() && next < W.width() * W.width() && lc <= 128
     } {
         if dir < 2 {
             let c1: usize = blank % W.width()
             let c2: usize = next % W.width()
-            let old_c: u32 = Taquin<W>.col_conflict(board, col: c1) + Taquin<W>.col_conflict(board, col: c2)
-            let new_c: u32 = Taquin<W>.col_conflict(next_board, col: c1) + Taquin<W>.col_conflict(next_board, col: c2)
+            let old_c: u32 = Taquin<W>.col_conflict(board, col: c1) +% Taquin<W>.col_conflict(board, col: c2)
+            let new_c: u32 = Taquin<W>.col_conflict(next_board, col: c1) +% Taquin<W>.col_conflict(next_board, col: c2)
             return (lc -% old_c) +% new_c
         }
         let r1: usize = blank / W.width()
         let r2: usize = next / W.width()
-        let old_r: u32 = Taquin<W>.row_conflict(board, row: r1) + Taquin<W>.row_conflict(board, row: r2)
-        let new_r: u32 = Taquin<W>.row_conflict(next_board, row: r1) + Taquin<W>.row_conflict(next_board, row: r2)
+        let old_r: u32 = Taquin<W>.row_conflict(board, row: r1) +% Taquin<W>.row_conflict(board, row: r2)
+        let new_r: u32 = Taquin<W>.row_conflict(next_board, row: r1) +% Taquin<W>.row_conflict(next_board, row: r2)
         (lc -% old_r) +% new_r
     }
 
@@ -209,11 +237,13 @@ pub struct Taquin<W: BoardWidth> {
         requires move_len <= moves.len
     } {
         let goal: u64 = Taquin<W>.goal()
+        let cells: usize = W.width() * W.width()
         var board: u64 = start
         var blank: usize = Taquin<W>.find_blank(board)
-        for i in 0..move_len {
-            let next: usize = Taquin<W>.step_blank(blank, dir: moves[i])
-            if next >= W.width() * W.width() { return false }
+        for dir in moves[0..move_len] {
+            if blank >= cells { return false }
+            let next: usize = Taquin<W>.step_blank(blank, dir: dir)
+            if next >= cells { return false }
             board = Taquin<W>.slide_blank(board, blank: blank, next: next)
             blank = next
         }
@@ -234,24 +264,35 @@ spec { requires move_len <= moves.len } {
 
 suite "Pure-Generic Taquin<Width3> & Taquin<Width4> Proven Invariants" {
     test "Taquin<Width3> and Taquin<Width4> goal states are solvable with zero heuristics" {
-        let g3: u64 = Taquin<Width3>.goal()
-        let g4: u64 = Taquin<Width4>.goal()
-        Taquin<Width3>.is_solvable(g3)
-            && Taquin<Width4>.is_solvable(g4)
-            && Taquin<Width3>.manhattan(g3) == 0
-            && Taquin<Width4>.manhattan(g4) == 0
-            && Taquin<Width3>.linear_conflict(g3) == 0
-            && Taquin<Width4>.linear_conflict(g4) == 0
+        let g3: PackedBoard = 0x0000000087654321
+        let g4: PackedBoard = 0x0FEDCBA987654321
+        g3[0] == 1 && g3[8] == 0 && g4[0] == 1 && g4[15] == 0
+            && g3 == PackedBoard(bits: Taquin<Width3>.goal())
+            && g4 == PackedBoard(bits: Taquin<Width4>.goal())
+            && Taquin<Width3>.is_solvable(g3.bits)
+            && Taquin<Width4>.is_solvable(g4.bits)
+            && Taquin<Width3>.manhattan(g3.bits) == 0
+            && Taquin<Width4>.manhattan(g4.bits) == 0
+            && Taquin<Width3>.linear_conflict(g3.bits) == 0
+            && Taquin<Width4>.linear_conflict(g4.bits) == 0
     }
 
-    test "swapping two non-zero tiles flips solvability parity on Taquin<Width3> and Taquin<Width4>" {
-        let bad3: u64 = Taquin<Width3>.swap_cells(Taquin<Width3>.goal(), 0, 1)
+    test "swapping two non-zero tiles flips solvability parity and verify_solution checks move spans" {
+        let g3: u64 = Taquin<Width3>.goal()
+        let bad3: u64 = Taquin<Width3>.swap_cells(g3, 0, 1)
         let bad4: u64 = Taquin<Width4>.swap_cells(Taquin<Width4>.goal(), 0, 1)
         let fixed4: u64 = Taquin<Width4>.swap_cells(bad4, 2, 3)
+
+        // Slide blank left then up from goal, then verify the reverse [right=1, down=3] returns to goal.
+        let s1: u64 = Taquin<Width3>.slide_blank(g3, blank: 8, next: 7)
+        let s2: u64 = Taquin<Width3>.slide_blank(s1, blank: 7, next: 4)
+        let undo: Span<u8> = [3, 1]
+
         !Taquin<Width3>.is_solvable(bad3)
             && !Taquin<Width4>.is_solvable(bad4)
             && Taquin<Width4>.is_solvable(fixed4)
             && Taquin<Width3>.manhattan(bad3) == 2
             && Taquin<Width3>.linear_conflict(bad3) == 2
+            && taquin3_verify(s2, undo, move_len: undo.len)
     }
 }

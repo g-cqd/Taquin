@@ -21,7 +21,7 @@ pub struct Width4: BoardWidth {
 pub struct PackedBoard {
     pub let bits: u64
 
-    pub fun from_integer_literal(_ raw: i64) -> PackedBoard { PackedBoard(bits: raw as u64) }
+    pub fun fromIntegerLiteral(_ raw: i64) -> PackedBoard { PackedBoard(bits: raw as u64) }
 
     pub operator fun ==(self, _ other: PackedBoard) -> bool
     spec { ensures result == (self.bits == other.bits) } { self.bits == other.bits }
@@ -234,7 +234,7 @@ pub struct Taquin<W: BoardWidth> {
 
     pub fun verify_solution(_ start: u64, _ moves: Span<u8>, move_len: usize) -> bool
     spec {
-        requires move_len <= moves.len
+        requires move_len <= moves.count
     } {
         let goal: u64 = Taquin<W>.goal()
         let cells: usize = W.width() * W.width()
@@ -253,12 +253,12 @@ pub struct Taquin<W: BoardWidth> {
 
 /// Pure generic instantiations (`Taquin<Width3>` & `Taquin<Width4>`), each proven by FormalSAT!
 pub fun taquin3_verify(_ start: u64, _ moves: Span<u8>, move_len: usize) -> bool
-spec { requires move_len <= moves.len } {
+spec { requires move_len <= moves.count } {
     Taquin<Width3>.verify_solution(start, moves, move_len: move_len)
 }
 
 pub fun taquin4_verify(_ start: u64, _ moves: Span<u8>, move_len: usize) -> bool
-spec { requires move_len <= moves.len } {
+spec { requires move_len <= moves.count } {
     Taquin<Width4>.verify_solution(start, moves, move_len: move_len)
 }
 
@@ -293,6 +293,6 @@ suite "Pure-Generic Taquin<Width3> & Taquin<Width4> Proven Invariants" {
             && Taquin<Width4>.is_solvable(fixed4)
             && Taquin<Width3>.manhattan(bad3) == 2
             && Taquin<Width3>.linear_conflict(bad3) == 2
-            && taquin3_verify(s2, undo, move_len: undo.len)
+            && taquin3_verify(s2, undo, move_len: undo.count)
     }
 }

@@ -88,7 +88,7 @@ pub struct TaquinEngine<W: PackedBoardOps> {
         let cells: usize = W.width() * W.width()
         var st: u64 = seed
         var checksum: u64 = 0
-        for idx in 0..out.len {
+        for idx in 0..out.count {
             var board: u64 = start_goal
             for true {
                 board = start_goal

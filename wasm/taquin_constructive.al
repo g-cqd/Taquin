@@ -19,7 +19,7 @@ pub struct ConstructiveSolver {
             stats[1] = (count - 1) as u64
             return
         }
-        if count < path_out.len {
+        if count < path_out.count {
             path_out[count] = dir
             stats[1] = (count + 1) as u64
         }

@@ -306,7 +306,7 @@ pub struct WalkingDistance {
     spec { effects div } {
         var rng = WdRng(state: seed)
         var checksum: u64 = 0
-        for idx in 0..out.len {
+        for idx in 0..out.count {
             var b: u64 = 0x0FEDCBA987654321
             var parity: u32 = 0
             var blank: usize = 15

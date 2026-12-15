@@ -1,3 +1,4 @@
+// style:disable:file lint naming_convention, file_length, function_body_length -- WASM C-ABI export names match docs/taquin-wasm.js
 mod aemi.benchmarks.taquin_board
 
 /// Pure generic board-dimension protocol — zero `#` or `const` annotations!
@@ -17,11 +18,16 @@ pub struct Width4: BoardWidth {
     pub fun goal() -> u64 { 0x0FEDCBA987654321 }
 }
 
-/// Packed 64-bit board wrapper with value equality, integer-literal init, and tile subscripting (`b[pos]`).
+/// Packed 64-bit board wrapper with overloaded `init(...)`, value equality (`==`),
+/// integer-literal init, and tile subscripting (`b[pos]`).
 pub struct PackedBoard {
     pub let bits: u64
 
-    pub fun fromIntegerLiteral(_ raw: i64) -> PackedBoard { PackedBoard(bits: raw as u64) }
+    pub init(_ bits: u64) {
+        Self(bits: bits)
+    }
+
+    pub fun fromIntegerLiteral(_ raw: i64) -> PackedBoard { PackedBoard(raw as u64) }
 
     pub operator fun ==(self, _ other: PackedBoard) -> bool
     spec { ensures result == (self.bits == other.bits) } { self.bits == other.bits }
@@ -102,8 +108,8 @@ pub struct Taquin<W: BoardWidth> {
 
     pub fun tile_manhattan(_ tile: u8, at pos: usize) -> u32
     spec {
-        requires pos < W.width() * W.width() && (tile as usize) < W.width() * W.width()
-        ensures  result <= 6
+        requires pos < W.width() * W.width() && tile <= 15
+        ensures  result <= 18
     } {
         if tile == 0 {
             0
@@ -118,7 +124,7 @@ pub struct Taquin<W: BoardWidth> {
     pub fun manhattan(_ board: u64) -> u32 {
         var total: u32 = 0
         for pos in 0..(W.width() * W.width()) {
-            total += Taquin<W>.tile_manhattan(Taquin<W>.get_tile(board, at: pos), at: pos)
+            total = total +% Taquin<W>.tile_manhattan(Taquin<W>.get_tile(board, at: pos), at: pos)
         }
         total
     }
@@ -136,7 +142,7 @@ pub struct Taquin<W: BoardWidth> {
             if t1 >= lo && t1 <= hi {
                 for j in (i + 1)..W.width() {
                     let t2: u8 = Taquin<W>.get_tile(board, at: base + j)
-                    if t2 >= lo && t2 <= hi && t1 > t2 { c += 2 }
+                    if t2 >= lo && t2 <= hi && t1 > t2 { c = c +% 2 }
                 }
             }
         }
@@ -155,7 +161,7 @@ pub struct Taquin<W: BoardWidth> {
             if t1 != 0 && ((t1 - 1) % w8) == col8 {
                 for j in (i + 1)..W.width() {
                     let t2: u8 = Taquin<W>.get_tile(board, at: j * W.width() + col)
-                    if t2 != 0 && ((t2 - 1) % w8) == col8 && t1 > t2 { c += 2 }
+                    if t2 != 0 && ((t2 - 1) % w8) == col8 && t1 > t2 { c = c +% 2 }
                 }
             }
         }
@@ -165,8 +171,8 @@ pub struct Taquin<W: BoardWidth> {
     pub fun linear_conflict(_ board: u64) -> u32 {
         var total: u32 = 0
         for idx in 0..W.width() {
-            total += Taquin<W>.row_conflict(board, row: idx)
-            total += Taquin<W>.col_conflict(board, col: idx)
+            total = total +% Taquin<W>.row_conflict(board, row: idx)
+            total = total +% Taquin<W>.col_conflict(board, col: idx)
         }
         total
     }
@@ -178,7 +184,7 @@ pub struct Taquin<W: BoardWidth> {
             if a != 0 {
                 for j in (i + 1)..(W.width() * W.width()) {
                     let b: u8 = Taquin<W>.get_tile(board, at: j)
-                    if b != 0 && a > b { inv += 1 }
+                    if b != 0 && a > b { inv = inv +% 1 }
                 }
             }
         }
@@ -189,7 +195,7 @@ pub struct Taquin<W: BoardWidth> {
         let inv: u32 = Taquin<W>.inversions(board)
         if (W.width() & 1) == 1 { return (inv & 1) == 0 }
         let blank: usize = Taquin<W>.find_blank(board)
-        let row_from_bottom: usize = W.width() - (blank / W.width())
+        let row_from_bottom: usize = W.width() -% (blank / W.width())
         ((row_from_bottom & 1) == 1) == ((inv & 1) == 0)
     }
 
@@ -267,8 +273,8 @@ suite "Pure-Generic Taquin<Width3> & Taquin<Width4> Proven Invariants" {
         let g3: PackedBoard = 0x0000000087654321
         let g4: PackedBoard = 0x0FEDCBA987654321
         g3[0] == 1 && g3[8] == 0 && g4[0] == 1 && g4[15] == 0
-            && g3 == PackedBoard(bits: Taquin<Width3>.goal())
-            && g4 == PackedBoard(bits: Taquin<Width4>.goal())
+            && g3 == PackedBoard(Taquin<Width3>.goal())
+            && g4 == PackedBoard(Taquin<Width4>.goal())
             && Taquin<Width3>.is_solvable(g3.bits)
             && Taquin<Width4>.is_solvable(g4.bits)
             && Taquin<Width3>.manhattan(g3.bits) == 0

@@ -33,7 +33,7 @@ echo "=== 2. Emit Lane-2 LLVM IR from al ==="
 "$AL" build "$ROOT/wasm/taquin_any.al" --target llvm -o "$TMP/any.ll" >/dev/null
 "$AL" build "$ROOT/wasm/taquin_constructive.al" --target llvm -o "$TMP/constructive.ll" >/dev/null
 "$AL" build "$ROOT/wasm/taquin_wd.al" --target llvm -o "$TMP/wd.ll" >/dev/null
-sed '/^target datalayout/d' "$TMP/board.ll" > "$TMP/board_w32.ll"
+sed -e '/^target datalayout/d' -e 's/^define linkonce_odr /define /' "$TMP/board.ll" > "$TMP/board_w32.ll"
 sed '/^target datalayout/d' "$TMP/solver.ll" > "$TMP/solver_w32.ll"
 sed '/^target datalayout/d' "$TMP/any.ll" > "$TMP/any_w32.ll"
 sed '/^target datalayout/d' "$TMP/constructive.ll" > "$TMP/constructive_w32.ll"

@@ -1,3 +1,4 @@
+// style:disable:file lint naming_convention, file_length, function_body_length, cyclomatic_complexity -- WASM C-ABI export names match docs/taquin-wasm.js
 draft mod aemi.benchmarks.taquin_solver
 
 /// Cross-module links to the FormalSAT-proven specializations in `taquin_board.al`.
@@ -85,17 +86,17 @@ pub struct TaquinEngine<W: PackedBoardOps> {
     pub fun generate_batch(seed: u64, mut out: Span<u64>) -> u64
     spec { effects div } {
         let start_goal: u64 = W.goal()
-        let cells: usize = W.width() * W.width()
+        let cells: usize = W.width() *% W.width()
         var st: u64 = seed
         var checksum: u64 = 0
         for idx in 0..out.count {
             var board: u64 = start_goal
             for true {
                 board = start_goal
-                var rem: usize = cells - 1
+                var rem: usize = cells -% 1
                 for rem > 0 {
                     st = SplitMix64__step(st)
-                    let j: usize = (SplitMix64__mix(st) % ((rem + 1) as u64)) as usize
+                    let j: usize = (SplitMix64__mix(st) % ((rem +% 1) as u64)) as usize
                     board = W.swap_cells(board, rem, j)
                     rem -= 1
                 }
@@ -107,7 +108,7 @@ pub struct TaquinEngine<W: PackedBoardOps> {
         checksum
     }
 
-    fun ida_dfs(
+    private fun ida_dfs(
         _ board: u64,
         blank: usize,
         md: u32,
@@ -126,7 +127,7 @@ pub struct TaquinEngine<W: PackedBoardOps> {
             stats[1] = g as u64
             return 0
         }
-        let cells: usize = W.width() * W.width()
+        let cells: usize = W.width() *% W.width()
         var min_over: u32 = TaquinEngine<W>.inf()
         for d in 0..4 {
             let dir: u8 = d as u8
@@ -134,15 +135,28 @@ pub struct TaquinEngine<W: PackedBoardOps> {
             let next: usize = W.step_blank(blank, dir: dir)
             if next < cells {
                 let tile: u8 = W.get_tile(board, at: next)
-                let next_board: u64 = W.slide_blank(board, blank: blank, next: next)
                 let next_md: u32 = (md -% W.tile_md(tile, at: next)) +% W.tile_md(tile, at: blank)
+                let ng: u32 = g +% 1
+                let f_md: u32 = ng +% next_md
+                if f_md > bound {
+                    stats[0] = stats[0] +% 1
+                    if f_md < min_over { min_over = f_md }
+                    continue
+                }
+                let next_board: u64 = W.slide_blank(board, blank: blank, next: next)
                 let next_lc: u32 = W.next_lc(board, next_board, blank: blank, next: next, dir: dir, lc: lc)
+                let f_full: u32 = f_md +% next_lc
+                if f_full > bound {
+                    stats[0] = stats[0] +% 1
+                    if f_full < min_over { min_over = f_full }
+                    continue
+                }
                 let t: u32 = TaquinEngine<W>.ida_dfs(
                     next_board,
                     blank: next,
                     md: next_md,
                     lc: next_lc,
-                    g: g +% 1,
+                    g: ng,
                     bound: bound,
                     last_dir: dir,
                     mut path_out,

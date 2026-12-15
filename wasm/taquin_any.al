@@ -1,3 +1,4 @@
+// style:disable:file lint naming_convention, file_length, function_body_length -- WASM C-ABI export names match docs/taquin-wasm.js
 draft mod aemi.benchmarks.taquin_any
 
 /// Cross-module PRNG from FormalSAT-proven `taquin_board.al`.
@@ -35,37 +36,37 @@ pub struct TaquinAny {
     }
 
     pub fun manhattan(_ board: Span<u8>, width: usize) -> u32 {
-        let len: usize = width * width
+        let len: usize = width *% width
         let w: u32 = width as u32
         var total: u32 = 0
         for pos in 0..len {
             let t: u8 = board[pos]
             if t != 0 {
-                let target: u32 = (t as u32) - 1
+                let target: u32 = (t as u32) -% 1
                 let p: u32 = pos as u32
-                total += TaquinAny.abs_diff(p % w, target % w) + TaquinAny.abs_diff(p / w, target / w)
+                total += TaquinAny.abs_diff(p % w, target % w) +% TaquinAny.abs_diff(p / w, target / w)
             }
         }
         total
     }
 
     pub fun disorder(_ board: Span<u8>, width: usize) -> u32 {
-        let len: usize = width * width
+        let len: usize = width *% width
         var dis: u32 = 0
         for i in 0..len {
             let t: u8 = board[i]
-            if t != 0 && (t as usize) != i + 1 { dis += 1 }
+            if t != 0 && (t as usize) != i +% 1 { dis += 1 }
         }
         dis
     }
 
     pub fun inversions(_ board: Span<u8>, width: usize) -> u32 {
-        let len: usize = width * width
+        let len: usize = width *% width
         var inv: u32 = 0
         for i in 0..len {
             let a: u8 = board[i]
             if a != 0 {
-                for j in (i + 1)..len {
+                for j in (i +% 1)..len {
                     let b: u8 = board[j]
                     if b != 0 && a > b { inv += 1 }
                 }
@@ -77,8 +78,8 @@ pub struct TaquinAny {
     pub fun is_solvable(_ board: Span<u8>, width: usize) -> bool {
         let inv: u32 = TaquinAny.inversions(board, width: width)
         if (width & 1) == 1 { return (inv & 1) == 0 }
-        let blank: usize = TaquinAny.find_tile(board, len: width * width, tile: 0)
-        let row_from_bottom: usize = width - (blank / width)
+        let blank: usize = TaquinAny.find_tile(board, len: width *% width, tile: 0)
+        let row_from_bottom: usize = width -% (blank / width)
         ((row_from_bottom & 1) == 1) == ((inv & 1) == 0)
     }
 
@@ -86,10 +87,10 @@ pub struct TaquinAny {
         let x: usize = blank % width
         let y: usize = blank / width
         switch dir {
-            case 0 { x > 0 ? (blank - 1) : 255 }
-            case 1 { (x + 1) < width ? (blank + 1) : 255 }
-            case 2 { y > 0 ? (blank - width) : 255 }
-            default { (y + 1) < width ? (blank + width) : 255 }
+            case 0 { x > 0 ? (blank -% 1) : 255 }
+            case 1 { (x +% 1) < width ? (blank +% 1) : 255 }
+            case 2 { y > 0 ? (blank -% width) : 255 }
+            default { (y +% 1) < width ? (blank +% width) : 255 }
         }
     }
 
@@ -98,15 +99,15 @@ pub struct TaquinAny {
     /// bijection (single O(N²) pass, zero rejection retries, zero O(N⁴) inversion scans!).
     pub fun generate(width: usize, seed: u64, mut out: Span<u8>)
     spec { effects div } {
-        let len: usize = width * width
-        for i in 0..(len - 1) { out[i] = (i + 1) as u8 }
-        out[len - 1] = 0
+        let len: usize = width *% width
+        for i in 0..(len -% 1) { out[i] = (i +% 1) as u8 }
+        out[len -% 1] = 0
         var rng = LemireRng(state: seed)
         var parity: u32 = 0
-        var blank: usize = len - 1
-        var rem: usize = len - 1
+        var blank: usize = len -% 1
+        var rem: usize = len -% 1
         for rem > 0 {
-            let j: usize = rng.next_bounded((rem + 1) as u64)
+            let j: usize = rng.next_bounded((rem +% 1) as u64)
             if j != rem {
                 let tmp: u8 = out[rem]
                 out[rem] = out[j]
@@ -116,10 +117,10 @@ pub struct TaquinAny {
             }
             rem -= 1
         }
-        let bdist: usize = (width - 1 - (blank / width)) + (width - 1 - (blank % width))
+        let bdist: usize = (width -% 1 -% (blank / width)) +% (width -% 1 -% (blank % width))
         if (parity ^ ((bdist & 1) as u32)) != 0 {
             let a: usize = blank == 0 ? 1 : 0
-            let b: usize = (a + 1) == blank ? (a + 2) : (a + 1)
+            let b: usize = (a +% 1) == blank ? (a +% 2) : (a +% 1)
             let tmp: u8 = out[a]
             out[a] = out[b]
             out[b] = tmp

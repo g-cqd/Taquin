@@ -273,13 +273,22 @@ struct TaquinHomePage: Page {
                     "This edition runs natively in a 30 KB WebAssembly module compiled directly from al, with zero JavaScript generation or solving logic. Every board from 3×3 to 10×10 is uniformly sampled in a single O(N²) pass and solved right in the browser.",
                     classes: .class(TaquinTheme.tqSpecProse)
                 )
-                div(classes: .class(TaquinTheme.tqSpecList)) {
-                    specRow("Language", "al (generic Taquin<W: BoardWidth>, WalkingDistance, ConstructiveSolver)")
-                    specRow("Binary", "30 KB standalone wasm32 · 24,964-state WD table built in ~1.6 ms at boot")
-                    specRow("Generation", "Lemire (2019) unbiased multiply-high + Johnson & Story (1879) O(1) parity bijection")
-                    specRow("Solver", "Optimal IDA* (3×3) · Optimal WD+LC IDA* (4×4) · Layer + optimal 3×3 (5×5–10×10)")
-                    specRow("Verification", "FormalSAT bit-precise proofs (bounds, shifts, overflow) + move-by-move check")
-                    specRow("Frontend", "Esperluette Swiss Ledger + Ampersand reactive signals")
+                LabeledList(style: .horizontal) {
+                    LabeledContent("Language", value: "al (generic Taquin<W: BoardWidth>, WalkingDistance, ConstructiveSolver)")
+                    LabeledContent("Binary", value: "30 KB standalone wasm32 · 24,964-state WD table built in ~1.6 ms at boot")
+                    LabeledContent(
+                        "Generation",
+                        value: "Lemire (2019) unbiased multiply-high + Johnson & Story (1879) O(1) parity bijection"
+                    )
+                    LabeledContent(
+                        "Solver",
+                        value: "Optimal IDA* (3×3) · Optimal WD+LC IDA* (4×4) · Layer + optimal 3×3 (5×5–10×10)"
+                    )
+                    LabeledContent(
+                        "Verification",
+                        value: "FormalSAT bit-precise proofs (bounds, shifts, overflow) + move-by-move check"
+                    )
+                    LabeledContent("Frontend", value: "Esperluette Swiss Ledger + Ampersand reactive signals")
                 }
             }
 
@@ -316,15 +325,6 @@ struct TaquinHomePage: Page {
             div(classes: .class(TaquinTheme.tqMetric)) {
                 span(label, classes: .class(TaquinTheme.tqMetricLabel))
                 LiveText(signal, id: id, tag: "strong", classes: [TaquinTheme.tqMetricValue])
-            }
-        }
-    }
-
-    private func specRow(_ title: String, _ value: String) -> HTMLFlow {
-        HTMLFlow {
-            div(classes: .class(TaquinTheme.tqSpecRow)) {
-                span(title, classes: .class(TaquinTheme.tqSpecKey))
-                span(value, classes: .class(TaquinTheme.tqSpecVal))
             }
         }
     }

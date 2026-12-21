@@ -6,7 +6,10 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-AL="${AL_BIN:-$(command -v al || echo "$HOME/.local/bin/al")}"
+AL="${AL_BIN:-$(command -v al || echo "$HOME/Developer/al/.build/out/Products/Debug/al")}"
+if [ ! -x "$AL" ]; then
+    AL="$HOME/.local/bin/al"
+fi
 LLVM_PREFIX="${LLVM_PREFIX:-/opt/homebrew/opt/llvm@23}"
 if [ ! -d "$LLVM_PREFIX/bin" ]; then
     LLVM_PREFIX="/opt/homebrew/opt/llvm"
@@ -17,7 +20,8 @@ LLVM_LINK="${LLVM_LINK:-$LLVM_PREFIX/bin/llvm-link}"
 OPT="${OPT:-$LLVM_PREFIX/bin/opt}"
 WASMLD="${WASMLD:-$(command -v wasm-ld || echo "$HOME/.swiftly/bin/wasm-ld")}"
 
-echo "=== 1. Lint & FormalSAT Verify al sources ==="
+echo "=== 1. Format, Lint & FormalSAT Verify al sources ==="
+"$AL" format --check "$ROOT/wasm/"
 "$AL" lint "$ROOT/wasm/taquin_board.al"
 "$AL" lint "$ROOT/wasm/taquin_solver.al"
 "$AL" lint "$ROOT/wasm/taquin_any.al"

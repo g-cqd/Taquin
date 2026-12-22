@@ -32,7 +32,7 @@ pub struct ConstructiveSolver {
         }
         board[blank] = board[nxt]
         board[nxt] = 0
-        let count: usize = stats[1] as usize
+        let count = stats[1] as usize
         if count > 0 && (count -% 1) < path_out.count && path_out[count -% 1] == (dir ^ 1) {
             stats[1] = (count -% 1) as u64
             return
@@ -82,7 +82,7 @@ pub struct ConstructiveSolver {
             if head >= 100 {
                 break
             }
-            let cur: usize = scratch[100 +% head] as usize
+            let cur = scratch[100 +% head] as usize
             head += 1
             if cur == target {
                 return true
@@ -267,8 +267,8 @@ pub struct ConstructiveSolver {
         }
         let pos_a: usize = r * width + (width - 2)
         let pos_b: usize = r * width + (width - 1)
-        let tile_a: u8 = (pos_a +% 1) as u8
-        let tile_b: u8 = (pos_b +% 1) as u8
+        let tile_a = (pos_a +% 1) as u8
+        let tile_b = (pos_b +% 1) as u8
         if board[pos_a] == tile_a && board[pos_b] == tile_b {
             scratch[pos_a] = 1
             scratch[pos_b] = 1
@@ -336,8 +336,8 @@ pub struct ConstructiveSolver {
         }
         let pos_a: usize = (width - 2) * width + c
         let pos_b: usize = (width - 1) * width + c
-        let tile_a: u8 = (pos_a +% 1) as u8
-        let tile_b: u8 = (pos_b +% 1) as u8
+        let tile_a = (pos_a +% 1) as u8
+        let tile_b = (pos_b +% 1) as u8
         if board[pos_a] == tile_a && board[pos_b] == tile_b {
             scratch[pos_a] = 1
             scratch[pos_b] = 1
@@ -384,7 +384,7 @@ pub struct ConstructiveSolver {
                 let raw: u8 = board[(base + dr) * width + (base + dc)]
                 var mapped: u64 = 0
                 if raw != 0 {
-                    let orig: usize = (raw as usize) -% 1
+                    let orig = (raw as usize) -% 1
                     mapped = (((orig / width) -% base) *% 3 +% ((orig % width) -% base) +% 1) as u64
                 }
                 packed |= mapped << (((dr *% 3 +% dc) as u64) *% 4)

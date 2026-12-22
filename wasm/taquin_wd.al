@@ -24,8 +24,8 @@ struct WdState {
         g: u32 = 0,
         last_dir: u8 = 4,
     ) {
-        let lo: u64 = ((wd_r as u64) & 32767) | (((wd_c as u64) & 32767) << 15) | (((blank as u64) & 15) << 30)
-        let mid: u64 = (((md_x as u64) & 63) << 34)
+        let lo = ((wd_r as u64) & 32767) | (((wd_c as u64) & 32767) << 15) | (((blank as u64) & 15) << 30)
+        let mid = (((md_x as u64) & 63) << 34)
         | (((md_y as u64) & 63) << 40)
         | (((lc_r2 as u64) & 15) << 46)
         | (((lc_c2 as u64) & 15) << 50)
@@ -143,7 +143,7 @@ pub struct WalkingDistance {
                 return ht_ids[slot]
             }
             if existing == 0 {
-                let id: usize = count_buf[0] as usize
+                let id = count_buf[0] as usize
                 if id >= 25000 {
                     return 0
                 }
@@ -161,7 +161,7 @@ pub struct WalkingDistance {
 
     private static fun blank_row_of(_ state: u64) -> usize {
         for r in 0..4 {
-            let rb: u64 = (state >> (((r as u64) & 3) << 4)) & 0xFFFF
+            let rb = (state >> (((r as u64) & 3) << 4)) & 0xFFFF
             let s: u64 = (rb & 15) +% ((rb >> 4) & 15) +% ((rb >> 8) & 15) +% ((rb >> 12) & 15)
             if s == 3 {
                 return r
@@ -193,9 +193,9 @@ pub struct WalkingDistance {
         if br > 0 {
             let src_r: usize = br -% 1
             for g in 0..4 {
-                let src_sh: u64 = (((src_r << 2) +% g) as u64) << 2
+                let src_sh = (((src_r << 2) +% g) as u64) << 2
                 if ((state >> src_sh) & 15) > 0 {
-                    let dst_sh: u64 = (((br << 2) +% g) as u64) << 2
+                    let dst_sh = (((br << 2) +% g) as u64) << 2
                     let nxt: u64 = (state -% (1 << src_sh)) +% (1 << dst_sh)
                     wd_link[base +% g] = WalkingDistance.intern_state(
                         nxt,
@@ -212,9 +212,9 @@ pub struct WalkingDistance {
         if br < 3 {
             let src_r: usize = br +% 1
             for g in 0..4 {
-                let src_sh: u64 = (((src_r << 2) +% g) as u64) << 2
+                let src_sh = (((src_r << 2) +% g) as u64) << 2
                 if ((state >> src_sh) & 15) > 0 {
-                    let dst_sh: u64 = (((br << 2) +% g) as u64) << 2
+                    let dst_sh = (((br << 2) +% g) as u64) << 2
                     let nxt: u64 = (state -% (1 << src_sh)) +% (1 << dst_sh)
                     wd_link[base +% 4 +% g] = WalkingDistance.intern_state(
                         nxt,
@@ -299,11 +299,11 @@ pub struct WalkingDistance {
     private static fun row_histogram(_ board: u64) -> u64 {
         var h: u64 = 0
         for pos in 0..16 {
-            let t: u8 = ((board >> ((pos as u64) << 2)) & 15) as u8
+            let t = ((board >> ((pos as u64) << 2)) & 15) as u8
             if t != 0 {
                 let r: usize = pos >> 2
-                let gr: usize = ((t as usize) -% 1) >> 2
-                let sh: u64 = (((r << 2) +% gr) as u64) << 2
+                let gr = ((t as usize) -% 1) >> 2
+                let sh = (((r << 2) +% gr) as u64) << 2
                 h = h +% (1 << sh)
             }
         }
@@ -313,11 +313,11 @@ pub struct WalkingDistance {
     private static fun col_histogram(_ board: u64) -> u64 {
         var h: u64 = 0
         for pos in 0..16 {
-            let t: u8 = ((board >> ((pos as u64) << 2)) & 15) as u8
+            let t = ((board >> ((pos as u64) << 2)) & 15) as u8
             if t != 0 {
                 let c: usize = pos & 3
-                let gc: usize = ((t as usize) -% 1) & 3
-                let sh: u64 = (((c << 2) +% gc) as u64) << 2
+                let gc = ((t as usize) -% 1) & 3
+                let sh = (((c << 2) +% gc) as u64) << 2
                 h = h +% (1 << sh)
             }
         }
@@ -327,9 +327,9 @@ pub struct WalkingDistance {
     private static fun md_x_total(_ board: u64) -> u32 {
         var total: u32 = 0
         for pos in 0..16 {
-            let t: u8 = ((board >> ((pos as u64) << 2)) & 15) as u8
+            let t = ((board >> ((pos as u64) << 2)) & 15) as u8
             if t != 0 {
-                let gx: u32 = ((t as u32) -% 1) & 3
+                let gx = ((t as u32) -% 1) & 3
                 total = total +% WalkingDistance.abs_diff((pos & 3) as u32, gx)
             }
         }
@@ -339,9 +339,9 @@ pub struct WalkingDistance {
     private static fun md_y_total(_ board: u64) -> u32 {
         var total: u32 = 0
         for pos in 0..16 {
-            let t: u8 = ((board >> ((pos as u64) << 2)) & 15) as u8
+            let t = ((board >> ((pos as u64) << 2)) & 15) as u8
             if t != 0 {
-                let gy: u32 = ((t as u32) -% 1) >> 2
+                let gy = ((t as u32) -% 1) >> 2
                 total = total +% WalkingDistance.abs_diff((pos >> 2) as u32, gy)
             }
         }
@@ -350,11 +350,11 @@ pub struct WalkingDistance {
 
     /// Exact single-row conflict count / 2 (0..3) in 4 tile reads (zero outer loop!).
     private static fun row_lc2(_ board: u64, row r: usize) -> u32 {
-        let row_bits: u64 = board >> (((r as u64) & 3) << 4)
+        let row_bits = board >> (((r as u64) & 3) << 4)
         var max_g: u32 = 0
         var c: u32 = 0
         for col in 0..4 {
-            let t: u32 = ((row_bits >> ((col as u64) << 2)) & 15) as u32
+            let t = ((row_bits >> ((col as u64) << 2)) & 15) as u32
             if t != 0 && ((t -% 1) >> 2) == (r as u32) {
                 let g: u32 = ((t -% 1) & 3) +% 1
                 if g > max_g {
@@ -369,11 +369,11 @@ pub struct WalkingDistance {
 
     /// Exact single-column conflict count / 2 (0..3) in 4 tile reads (zero outer loop!).
     private static fun col_lc2(_ board: u64, col: usize) -> u32 {
-        let sh0: u64 = ((col as u64) & 3) << 2
+        let sh0 = ((col as u64) & 3) << 2
         var max_g: u32 = 0
         var c: u32 = 0
         for r in 0..4 {
-            let t: u32 = ((board >> (sh0 +% ((r as u64) << 4))) & 15) as u32
+            let t = ((board >> (sh0 +% ((r as u64) << 4))) & 15) as u32
             if t != 0 && ((t -% 1) & 3) == (col as u32) {
                 let g: u32 = ((t -% 1) >> 2) +% 1
                 if g > max_g {
@@ -440,8 +440,8 @@ pub struct WalkingDistance {
         let bx: usize = blank & 3
         let by: usize = blank >> 2
         let next_g: u32 = g +% 1
-        let cur_wdr: u32 = wd_dist[wd_r] as u32
-        let cur_wdc: u32 = wd_dist[wd_c] as u32
+        let cur_wdr = wd_dist[wd_r] as u32
+        let cur_wdc = wd_dist[wd_c] as u32
         let cur_vlc: u32 = md_y +% (lc_r2 << 1)
         let cur_hlc: u32 = md_x +% (lc_c2 << 1)
         let eff_v: u32 = cur_wdr > cur_vlc ? cur_wdr : cur_vlc
@@ -451,13 +451,13 @@ pub struct WalkingDistance {
         // dir 0: Left (horizontal -> eff_v unchanged!)
         if bx > 0 && last_dir != 1 {
             let nxt: usize = blank -% 1
-            let tile: u32 = ((board >> ((nxt as u64) << 2)) & 15) as u32
+            let tile = ((board >> ((nxt as u64) << 2)) & 15) as u32
             let gc: u32 = (tile -% 1) & 3
             let n_wd_c: u16 = wd_link[(wd_c << 3) +% (gc as usize)]
             if (n_wd_c as usize) >= 25000 {
                 return 0x7FFFFFFF
             }
-            let n_wdc: u32 = wd_dist[n_wd_c as usize] as u32
+            let n_wdc = wd_dist[n_wd_c as usize] as u32
             let f_wd: u32 = next_g +% eff_v +% n_wdc
             if f_wd > bound {
                 stats[0] = stats[0] +% 1
@@ -466,7 +466,7 @@ pub struct WalkingDistance {
                 }
             } else {
                 let nb: u64 = Taquin__Width4__slide_blank(board, blank: blank, next: nxt)
-                let n_md_x: u32 = (md_x -% WalkingDistance.abs_diff((bx -% 1) as u32, gc)) +% WalkingDistance.abs_diff(bx as u32, gc)
+                let n_md_x = (md_x -% WalkingDistance.abs_diff((bx -% 1) as u32, gc)) +% WalkingDistance.abs_diff(bx as u32, gc)
                 let old_c: u32 = WalkingDistance.col_lc2(board, col: bx) +% WalkingDistance.col_lc2(board, col: bx -% 1)
                 let new_c: u32 = WalkingDistance.col_lc2(nb, col: bx) +% WalkingDistance.col_lc2(nb, col: bx -% 1)
                 let n_lc_c2: u32 = (lc_c2 -% old_c) +% new_c
@@ -515,13 +515,13 @@ pub struct WalkingDistance {
         // dir 1: Right (horizontal -> eff_v unchanged!)
         if bx < 3 && last_dir != 0 {
             let nxt: usize = blank +% 1
-            let tile: u32 = ((board >> ((nxt as u64) << 2)) & 15) as u32
+            let tile = ((board >> ((nxt as u64) << 2)) & 15) as u32
             let gc: u32 = (tile -% 1) & 3
             let n_wd_c: u16 = wd_link[(wd_c << 3) +% 4 +% (gc as usize)]
             if (n_wd_c as usize) >= 25000 {
                 return 0x7FFFFFFF
             }
-            let n_wdc: u32 = wd_dist[n_wd_c as usize] as u32
+            let n_wdc = wd_dist[n_wd_c as usize] as u32
             let f_wd: u32 = next_g +% eff_v +% n_wdc
             if f_wd > bound {
                 stats[0] = stats[0] +% 1
@@ -530,7 +530,7 @@ pub struct WalkingDistance {
                 }
             } else {
                 let nb: u64 = Taquin__Width4__slide_blank(board, blank: blank, next: nxt)
-                let n_md_x: u32 = (md_x -% WalkingDistance.abs_diff((bx +% 1) as u32, gc)) +% WalkingDistance.abs_diff(bx as u32, gc)
+                let n_md_x = (md_x -% WalkingDistance.abs_diff((bx +% 1) as u32, gc)) +% WalkingDistance.abs_diff(bx as u32, gc)
                 let old_c: u32 = WalkingDistance.col_lc2(board, col: bx) +% WalkingDistance.col_lc2(board, col: bx +% 1)
                 let new_c: u32 = WalkingDistance.col_lc2(nb, col: bx) +% WalkingDistance.col_lc2(nb, col: bx +% 1)
                 let n_lc_c2: u32 = (lc_c2 -% old_c) +% new_c
@@ -579,13 +579,13 @@ pub struct WalkingDistance {
         // dir 2: Up (vertical -> eff_h unchanged!)
         if by > 0 && last_dir != 3 {
             let nxt: usize = blank -% 4
-            let tile: u32 = ((board >> ((nxt as u64) << 2)) & 15) as u32
+            let tile = ((board >> ((nxt as u64) << 2)) & 15) as u32
             let gr: u32 = ((tile -% 1) >> 2) & 3
             let n_wd_r: u16 = wd_link[(wd_r << 3) +% (gr as usize)]
             if (n_wd_r as usize) >= 25000 {
                 return 0x7FFFFFFF
             }
-            let n_wdr: u32 = wd_dist[n_wd_r as usize] as u32
+            let n_wdr = wd_dist[n_wd_r as usize] as u32
             let f_wd: u32 = next_g +% n_wdr +% eff_h
             if f_wd > bound {
                 stats[0] = stats[0] +% 1
@@ -594,7 +594,7 @@ pub struct WalkingDistance {
                 }
             } else {
                 let nb: u64 = Taquin__Width4__slide_blank(board, blank: blank, next: nxt)
-                let n_md_y: u32 = (md_y -% WalkingDistance.abs_diff((by -% 1) as u32, gr)) +% WalkingDistance.abs_diff(by as u32, gr)
+                let n_md_y = (md_y -% WalkingDistance.abs_diff((by -% 1) as u32, gr)) +% WalkingDistance.abs_diff(by as u32, gr)
                 let old_r: u32 = WalkingDistance.row_lc2(board, row: by) +% WalkingDistance.row_lc2(board, row: by -% 1)
                 let new_r: u32 = WalkingDistance.row_lc2(nb, row: by) +% WalkingDistance.row_lc2(nb, row: by -% 1)
                 let n_lc_r2: u32 = (lc_r2 -% old_r) +% new_r
@@ -643,13 +643,13 @@ pub struct WalkingDistance {
         // dir 3: Down (vertical -> eff_h unchanged!)
         if by < 3 && last_dir != 2 {
             let nxt: usize = blank +% 4
-            let tile: u32 = ((board >> ((nxt as u64) << 2)) & 15) as u32
+            let tile = ((board >> ((nxt as u64) << 2)) & 15) as u32
             let gr: u32 = ((tile -% 1) >> 2) & 3
             let n_wd_r: u16 = wd_link[(wd_r << 3) +% 4 +% (gr as usize)]
             if (n_wd_r as usize) >= 25000 {
                 return 0x7FFFFFFF
             }
-            let n_wdr: u32 = wd_dist[n_wd_r as usize] as u32
+            let n_wdr = wd_dist[n_wd_r as usize] as u32
             let f_wd: u32 = next_g +% n_wdr +% eff_h
             if f_wd > bound {
                 stats[0] = stats[0] +% 1
@@ -658,7 +658,7 @@ pub struct WalkingDistance {
                 }
             } else {
                 let nb: u64 = Taquin__Width4__slide_blank(board, blank: blank, next: nxt)
-                let n_md_y: u32 = (md_y -% WalkingDistance.abs_diff((by +% 1) as u32, gr)) +% WalkingDistance.abs_diff(by as u32, gr)
+                let n_md_y = (md_y -% WalkingDistance.abs_diff((by +% 1) as u32, gr)) +% WalkingDistance.abs_diff(by as u32, gr)
                 let old_r: u32 = WalkingDistance.row_lc2(board, row: by) +% WalkingDistance.row_lc2(board, row: by +% 1)
                 let new_r: u32 = WalkingDistance.row_lc2(nb, row: by) +% WalkingDistance.row_lc2(nb, row: by +% 1)
                 let n_lc_r2: u32 = (lc_r2 -% old_r) +% new_r
@@ -742,8 +742,8 @@ pub struct WalkingDistance {
             lc_c2: lc_c2,
             g: 0,
         )
-        let wdr: u32 = wd_dist[wd_r as usize] as u32
-        let wdc: u32 = wd_dist[wd_c as usize] as u32
+        let wdr = wd_dist[wd_r as usize] as u32
+        let wdc = wd_dist[wd_c as usize] as u32
         let v_lc: u32 = md_y +% (lc_r2 << 1)
         let h_lc: u32 = md_x +% (lc_c2 << 1)
         var bound: u32 = (wdr > v_lc ? wdr : v_lc) +% (wdc > h_lc ? wdc : h_lc)

@@ -121,8 +121,8 @@ pub struct Taquin<W: BoardWidth> {
         requires a < W.width() * W.width() && b < W.width() * W.width()
         ensures (a == b) ==> (result == board)
     } {
-        let sa: u64 = (a as u64) * 4
-        let sb: u64 = (b as u64) * 4
+        let sa = (a as u64) * 4
+        let sb = (b as u64) * 4
         let diff: u64 = ((board >> sa) & 15) ^ ((board >> sb) & 15)
         board ^ (diff << sa) ^ (diff << sb)
     }
@@ -133,8 +133,8 @@ pub struct Taquin<W: BoardWidth> {
         effects no_alloc, no_recursion
         requires blank < W.width() * W.width() && next < W.width() * W.width()
     } {
-        let sb: u64 = (blank as u64) * 4
-        let sn: u64 = (next as u64) * 4
+        let sb = (blank as u64) * 4
+        let sn = (next as u64) * 4
         let tile: u64 = (board >> sn) & 15
         (board ^ (tile << sn)) | (tile << sb)
     }
@@ -175,9 +175,9 @@ pub struct Taquin<W: BoardWidth> {
         if tile == 0 {
             0
         } else {
-            let target: u32 = (tile as u32) - 1
-            let w: u32 = W.width() as u32
-            let p: u32 = pos as u32
+            let target = (tile as u32) - 1
+            let w = W.width() as u32
+            let p = pos as u32
             Taquin<W>.abs_diff(p % w, target % w) + Taquin<W>.abs_diff(p / w, target / w)
         }
     }
@@ -199,8 +199,8 @@ pub struct Taquin<W: BoardWidth> {
         requires r < W.width()
     } {
         let base: usize = r * W.width()
-        let lo: u8 = (base + 1) as u8
-        let hi: u8 = (base + W.width()) as u8
+        let lo = (base + 1) as u8
+        let hi = (base + W.width()) as u8
         var c: u32 = 0
         for i in 0..W.width() {
             let t1: u8 = Taquin<W>.get_tile(board, at: base + i)
@@ -222,8 +222,8 @@ pub struct Taquin<W: BoardWidth> {
         effects no_alloc, no_recursion
         requires col < W.width()
     } {
-        let w8: u8 = W.width() as u8
-        let col8: u8 = col as u8
+        let w8 = W.width() as u8
+        let col8 = col as u8
         var c: u32 = 0
         for i in 0..W.width() {
             let t1: u8 = Taquin<W>.get_tile(board, at: i * W.width() + col)

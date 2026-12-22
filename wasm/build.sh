@@ -1,78 +1,76 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Builds docs/taquin.wasm directly from the formally verified `al` source files.
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-TMP="$(mktemp -d)"
-trap 'rm -rf "$TMP"' EXIT
-
-AL="${AL_BIN:-$(command -v al || echo "$HOME/Developer/al/.build/out/Products/Debug/al")}"
-if [ ! -x "$AL" ]; then
-    AL="$HOME/.local/bin/al"
+ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+AL_BIN="${AL_BIN:-$HOME/.local/bin/al}"
+if [ ! -x "$AL_BIN" ]; then
+  AL_BIN="$ROOT_DIR/../../al/build/al"
 fi
-LLVM_PREFIX="${LLVM_PREFIX:-/opt/homebrew/opt/llvm@23}"
-if [ ! -d "$LLVM_PREFIX/bin" ]; then
-    LLVM_PREFIX="/opt/homebrew/opt/llvm"
+WASM_LD="${WASM_LD:-$(command -v wasm-ld || echo "$HOME/.swiftly/bin/wasm-ld")}"
+
+if [ ! -x "$AL_BIN" ]; then
+  echo "error: pure-al compiler binary not found at $AL_BIN" >&2
+  exit 1
+fi
+if [ ! -x "$WASM_LD" ]; then
+  echo "error: wasm-ld not found (install llvm/lld or set WASM_LD)" >&2
+  exit 1
 fi
 
-CLANG="${CLANG:-$LLVM_PREFIX/bin/clang}"
-LLVM_LINK="${LLVM_LINK:-$LLVM_PREFIX/bin/llvm-link}"
-OPT="${OPT:-$LLVM_PREFIX/bin/opt}"
-WASMLD="${WASMLD:-$(command -v wasm-ld || echo "$HOME/.swiftly/bin/wasm-ld")}"
+TMP_DIR="$(mktemp -d)"
+trap 'rm -rf "$TMP_DIR"' EXIT
 
-echo "=== 1. Format, Lint & FormalSAT Verify al sources ==="
-"$AL" format --check "$ROOT/wasm/"
-"$AL" lint "$ROOT/wasm/taquin_board.al"
-"$AL" lint "$ROOT/wasm/taquin_solver.al"
-"$AL" lint "$ROOT/wasm/taquin_any.al"
-"$AL" lint "$ROOT/wasm/taquin_constructive.al"
-"$AL" lint "$ROOT/wasm/taquin_wd.al"
-"$AL" verify "$ROOT/wasm/taquin_board.al" >/dev/null
-"$AL" test "$ROOT/wasm/taquin_board.al" >/dev/null
-echo "FormalSAT verify & native tests: taquin_board.al proven"
+FILES=(
+  "$ROOT_DIR/wasm/taquin_board.al"
+  "$ROOT_DIR/wasm/taquin_solver.al"
+  "$ROOT_DIR/wasm/taquin_any.al"
+  "$ROOT_DIR/wasm/taquin_constructive.al"
+  "$ROOT_DIR/wasm/taquin_wd.al"
+)
 
-echo "=== 2. Emit Lane-2 LLVM IR from al ==="
-"$AL" build "$ROOT/wasm/taquin_board.al" --target llvm -o "$TMP/board.ll" >/dev/null
-"$AL" build "$ROOT/wasm/taquin_solver.al" --target llvm -o "$TMP/solver.ll" >/dev/null
-"$AL" build "$ROOT/wasm/taquin_any.al" --target llvm -o "$TMP/any.ll" >/dev/null
-"$AL" build "$ROOT/wasm/taquin_constructive.al" --target llvm -o "$TMP/constructive.ll" >/dev/null
-"$AL" build "$ROOT/wasm/taquin_wd.al" --target llvm -o "$TMP/wd.ll" >/dev/null
-sed -e '/^target datalayout/d' -e 's/^define linkonce_odr /define /' "$TMP/board.ll" > "$TMP/board_w32.ll"
-sed '/^target datalayout/d' "$TMP/solver.ll" > "$TMP/solver_w32.ll"
-sed '/^target datalayout/d' "$TMP/any.ll" > "$TMP/any_w32.ll"
-sed '/^target datalayout/d' "$TMP/constructive.ll" > "$TMP/constructive_w32.ll"
-sed '/^target datalayout/d' "$TMP/wd.ll" > "$TMP/wd_w32.ll"
+echo "==> [1/4] Formatting & strict lint checks (0 violations)..."
+"$AL_BIN" format --check "${FILES[@]}"
+"$AL_BIN" lint "${FILES[@]}"
 
-echo "=== 3. Link, optimize (-O3 wasm32) & emit docs/taquin.wasm ==="
-"$LLVM_LINK" "$TMP/board_w32.ll" "$TMP/solver_w32.ll" "$TMP/any_w32.ll" "$TMP/constructive_w32.ll" "$TMP/wd_w32.ll" -o "$TMP/merged.bc"
-"$OPT" -mtriple=wasm32-unknown-unknown -O3 "$TMP/merged.bc" -o "$TMP/opt.bc"
-"$CLANG" --target=wasm32-unknown-unknown -O3 -c "$TMP/opt.bc" -o "$TMP/taquin.o"
+echo "==> [2/4] Type-checking & FormalSAT proof verification..."
+"$AL_BIN" verify "${FILES[@]}"
 
-# --stack-first places the 64 KiB call stack in page 0 [0..65536).
-# 24 pages (1.5 MiB) linear memory holds scratch buffers + full 24,964-state Walking Distance tables!
-"$WASMLD" --no-entry --stack-first --initial-memory=1572864 --gc-sections --strip-all \
-    --export=generate_3x3 \
-    --export=generate_4x4 \
-    --export=generate_4x4_fast \
-    --export=solve_3x3 \
-    --export=solve_4x4 \
-    --export=solve_4x4_wd \
-    --export=wd_init \
-    --export=taquin3_verify \
-    --export=taquin4_verify \
-    --export=Taquin__Width3__manhattan \
-    --export=Taquin__Width4__manhattan \
-    --export=Taquin__Width3__inversions \
-    --export=Taquin__Width4__inversions \
-    --export=Taquin__Width3__is_solvable \
-    --export=Taquin__Width4__is_solvable \
-    --export=any_manhattan \
-    --export=any_disorder \
-    --export=any_inversions \
-    --export=any_is_solvable \
-    --export=any_generate \
-    --export=any_solve_constructive \
-    --export-memory \
-    "$TMP/taquin.o" -o "$ROOT/docs/taquin.wasm"
+echo "==> [3/4] Compiling 5 Taquin modules -> wasm32 -O3 object (100% pure-al, ZERO Swift/C/clang)..."
+"$AL_BIN" build-obj --target wasm32 -O3 "${FILES[@]}" -o "$TMP_DIR/taquin.o"
 
-ls -lh "$ROOT/docs/taquin.wasm"
+echo "==> [4/4] Linking minimal standalone docs/taquin.wasm..."
+"$WASM_LD" \
+  --no-entry \
+  --stack-first \
+  -z stack-size=65536 \
+  --initial-memory=2097152 \
+  --max-memory=4194304 \
+  --export=taquin3_verify \
+  --export=taquin4_verify \
+  --export=Taquin__Width3__manhattan \
+  --export=Taquin__Width3__inversions \
+  --export=Taquin__Width3__is_solvable \
+  --export=Taquin__Width4__manhattan \
+  --export=Taquin__Width4__inversions \
+  --export=Taquin__Width4__is_solvable \
+  --export=generate_3x3 \
+  --export=generate_4x4 \
+  --export=solve_3x3 \
+  --export=solve_4x4 \
+  --export=any_manhattan \
+  --export=any_disorder \
+  --export=any_inversions \
+  --export=any_is_solvable \
+  --export=any_generate \
+  --export=any_solve_constructive \
+  --export=wd_init \
+  --export=solve_4x4_wd \
+  --export=generate_4x4_fast \
+  --export-memory \
+  --gc-sections \
+  -O3 \
+  "$TMP_DIR/taquin.o" \
+  -o "$ROOT_DIR/docs/taquin.wasm"
+
+ls -lh "$ROOT_DIR/docs/taquin.wasm"
+echo "Built $ROOT_DIR/docs/taquin.wasm successfully."

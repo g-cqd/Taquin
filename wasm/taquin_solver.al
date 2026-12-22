@@ -158,7 +158,7 @@ pub struct TaquinEngine<W: PackedBoardOps> {
                 var rem: usize = cells -% 1
                 for rem > 0 invariant rem < cells {
                     st = SplitMix64__step(st)
-                    let j: usize = (SplitMix64__mix(st) % ((rem +% 1) as u64)) as usize
+                    let j = (SplitMix64__mix(st) % ((rem +% 1) as u64)) as usize
                     board = W.swap_cells(board, rem, j)
                     rem -= 1
                 }
@@ -199,7 +199,7 @@ pub struct TaquinEngine<W: PackedBoardOps> {
         let cells: usize = W.width() *% W.width()
         var min_over: u32 = TaquinEngine<W>.inf()
         for d in 0..4 {
-            let dir: u8 = d as u8
+            let dir = d as u8
             if last_dir < 4 && dir == (last_dir ^ 1) {
                 continue
             }

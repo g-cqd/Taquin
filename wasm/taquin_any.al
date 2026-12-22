@@ -50,13 +50,13 @@ pub struct TaquinAny {
     /// Computes Manhattan distance for an arbitrary `width × width` board.
     pub static fun manhattan(_ board: Span<u8>, width: usize) -> u32 {
         let len: usize = width *% width
-        let w: u32 = width as u32
+        let w = width as u32
         var total: u32 = 0
         for pos in 0..len {
             let t: u8 = board[pos]
             if t != 0 {
-                let target: u32 = (t as u32) -% 1
-                let p: u32 = pos as u32
+                let target = (t as u32) -% 1
+                let p = pos as u32
                 total += TaquinAny.abs_diff(p % w, target % w) +% TaquinAny.abs_diff(p / w, target / w)
             }
         }

@@ -68,6 +68,7 @@ echo "==> [4/4] Linking minimal standalone docs/taquin.wasm..."
   --export=generate_4x4_fast \
   --export-memory \
   --gc-sections \
+  --strip-all \
   -O3 \
   "$TMP_DIR/taquin.o" \
   -o "$ROOT_DIR/docs/taquin.wasm"

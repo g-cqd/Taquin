@@ -47,9 +47,9 @@ pub struct Width4: BoardWidth {
     }
 }
 
-/// Packed 64-bit board wrapper with `@Equatable`, overloaded `init(...)`,
+/// Packed 64-bit board wrapper with `@derive(Equatable)`, overloaded `init(...)`,
 /// integer-literal init, and refined tile subscripting (`b[pos]`).
-@Equatable
+@derive(Equatable)
 pub struct PackedBoard {
     /// 16 packed 4-bit nibbles (tile `i` in bits `4*i ..< 4*i+4`).
     pub let bits: u64
@@ -76,15 +76,21 @@ pub struct PackedBoard {
     }
 }
 
+#assert(reflect.sizeOf(PackedBoard) == 8)
+#assert(reflect.hasField(PackedBoard, "bits"))
+#assert(reflect.isValueType(PackedBoard))
+
 /// Deterministic SplitMix64 PRNG (byte-for-byte identical across al, Rust, and Swift).
 pub struct SplitMix64 {
     /// Advances SplitMix64 state by the golden-ratio Weyl constant.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun step(_ state: u64) -> u64
     spec { effects no_alloc, no_recursion } {
         state +% 0x9E3779B97F4A7C15
     }
 
     /// Applies the Stafford Mix13 avalanche finalizer.
+    @budget(maxTraps: 0, maxHeapAllocs: 0)
     pub static fun mix(_ state: u64) -> u64
     spec { effects no_alloc, no_recursion } {
         let z1: u64 = (state ^ (state >> 30)) *% 0xBF58476D1CE4E5B9

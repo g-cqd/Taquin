@@ -25,12 +25,22 @@
 	const WD_DIST_OFFSET = 1024000;
 	const WD_LINK_OFFSET = 1056768;
 	const WD_CNT_OFFSET = 1460000;
+	const DESC_BASE = 72000;
 	const WD_MAX_NODES = 6000000n;
 	const DIRS = ["R", "L", "D", "U"];
 
 	let exportsObj = null;
 	let wdReady = false;
 	let readyPromise = null;
+
+	function spanDesc(slot, ptr, len) {
+		const off = DESC_BASE + slot * 16;
+		const dv = new DataView(exportsObj.memory.buffer);
+		dv.setUint32(off, ptr, true);
+		dv.setUint32(off + 4, 0, true);
+		dv.setBigUint64(off + 8, BigInt(len), true);
+		return off;
+	}
 
 	function randomSeed64() {
 		if (global.crypto && typeof global.crypto.getRandomValues === "function") {
@@ -66,12 +76,12 @@
 			return;
 		}
 		const states = exportsObj.wd_init(
-			HT_KEYS_OFFSET, 65536n,
-			HT_IDS_OFFSET, 65536n,
-			QUEUE_OFFSET, 25000n,
-			WD_DIST_OFFSET, 25000n,
-			WD_LINK_OFFSET, 200000n,
-			WD_CNT_OFFSET, 2n
+			spanDesc(0, HT_KEYS_OFFSET, 65536),
+			spanDesc(1, HT_IDS_OFFSET, 65536),
+			spanDesc(2, QUEUE_OFFSET, 25000),
+			spanDesc(3, WD_DIST_OFFSET, 25000),
+			spanDesc(4, WD_LINK_OFFSET, 200000),
+			spanDesc(5, WD_CNT_OFFSET, 2)
 		);
 		wdReady = states === 24964;
 	}
@@ -129,16 +139,16 @@
 		const s = seed !== undefined ? BigInt(seed) : randomSeed64();
 		if (width === 3) {
 			const outU64 = new BigUint64Array(exportsObj.memory.buffer, OUT_OFFSET, 1);
-			exportsObj.generate_3x3(s, OUT_OFFSET, 1n);
+			exportsObj.generate_3x3(s, spanDesc(6, OUT_OFFSET, 1));
 			return unpack(outU64[0], 3);
 		}
 		if (width === 4 && typeof exportsObj.generate_4x4_fast === "function") {
 			const outU64 = new BigUint64Array(exportsObj.memory.buffer, OUT_OFFSET, 1);
-			exportsObj.generate_4x4_fast(s, OUT_OFFSET, 1n);
+			exportsObj.generate_4x4_fast(s, spanDesc(6, OUT_OFFSET, 1));
 			return unpack(outU64[0], 4);
 		}
 		const len = width * width;
-		exportsObj.any_generate(BigInt(width), s, ANY_OFFSET, BigInt(len));
+		exportsObj.any_generate(BigInt(width), s, spanDesc(6, ANY_OFFSET, len));
 		return Array.from(new Uint8Array(exportsObj.memory.buffer, ANY_OFFSET, len));
 	}
 
@@ -153,7 +163,7 @@
 
 		if (width === 3) {
 			const board = pack(sequence);
-			moveCount = exportsObj.solve_3x3(board, PATH_OFFSET, 128n, STATS_OFFSET, 2n);
+			moveCount = exportsObj.solve_3x3(board, spanDesc(7, PATH_OFFSET, 128), spanDesc(8, STATS_OFFSET, 2));
 			if (moveCount >= 0x7ffffffe || moveCount > 128) {
 				return null;
 			}
@@ -168,8 +178,8 @@
 				HT_IDS_OFFSET, 65536n,
 				WD_DIST_OFFSET, 25000n,
 				WD_LINK_OFFSET, 200000n,
-				PATH_OFFSET, 128n,
-				STATS_OFFSET, 2n
+				spanDesc(7, PATH_OFFSET, 128),
+				spanDesc(8, STATS_OFFSET, 2)
 			);
 			if (moveCount < 0x7ffffffe && moveCount <= 128) {
 				if (!exportsObj.taquin4_verify(board, PATH_OFFSET, 128n, BigInt(moveCount))) {
@@ -179,24 +189,24 @@
 				const mem = new Uint8Array(exportsObj.memory.buffer, ANY_OFFSET, sequence.length);
 				for (let i = 0; i < sequence.length; i++) mem[i] = sequence[i];
 				moveCount = exportsObj.any_solve_constructive(
-					ANY_OFFSET, BigInt(sequence.length), 4n,
-					SCRATCH_OFFSET, 512n,
-					SUB_PATH_OFFSET, 128n,
-					SUB_STATS_OFFSET, 2n,
-					PATH_OFFSET, BigInt(PATH_LEN),
-					STATS_OFFSET, 2n
+					spanDesc(9, ANY_OFFSET, sequence.length), 4n,
+					spanDesc(10, SCRATCH_OFFSET, 512),
+					spanDesc(11, SUB_PATH_OFFSET, 128),
+					spanDesc(12, SUB_STATS_OFFSET, 2),
+					spanDesc(7, PATH_OFFSET, PATH_LEN),
+					spanDesc(8, STATS_OFFSET, 2)
 				);
 			}
 		} else {
 			const mem = new Uint8Array(exportsObj.memory.buffer, ANY_OFFSET, sequence.length);
 			for (let i = 0; i < sequence.length; i++) mem[i] = sequence[i];
 			moveCount = exportsObj.any_solve_constructive(
-				ANY_OFFSET, BigInt(sequence.length), BigInt(width),
-				SCRATCH_OFFSET, 512n,
-				SUB_PATH_OFFSET, 128n,
-				SUB_STATS_OFFSET, 2n,
-				PATH_OFFSET, BigInt(PATH_LEN),
-				STATS_OFFSET, 2n
+				spanDesc(9, ANY_OFFSET, sequence.length), BigInt(width),
+				spanDesc(10, SCRATCH_OFFSET, 512),
+				spanDesc(11, SUB_PATH_OFFSET, 128),
+				spanDesc(12, SUB_STATS_OFFSET, 2),
+				spanDesc(7, PATH_OFFSET, PATH_LEN),
+				spanDesc(8, STATS_OFFSET, 2)
 			);
 		}
 

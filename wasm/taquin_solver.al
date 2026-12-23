@@ -145,8 +145,7 @@ pub struct TaquinEngine<W: PackedBoardOps> {
     }
 
     /// Generates `out.count` uniformly solvable packed boards starting from `seed`.
-    pub static fun generate_batch(seed: u64, out: inout Span<u64>) -> u64
-    spec { effects div } {
+    pub static fun generate_batch(seed: u64, out: inout Span<u64>) -> u64 {
         let start_goal: u64 = W.goal()
         let cells: usize = W.width() *% W.width()
         var st: u64 = seed
@@ -184,7 +183,6 @@ pub struct TaquinEngine<W: PackedBoardOps> {
         stats: inout Span<u64>,
     ) -> u32
     spec {
-        effects div
         requires stats.count >= 2
     } {
         stats[0] = stats[0] +% 1
@@ -254,7 +252,6 @@ pub struct TaquinEngine<W: PackedBoardOps> {
     /// Solves `board` optimally with IDA* (Manhattan + Linear Conflict), writing moves into `path_out`.
     pub static fun solve(_ board: u64, path_out: inout Span<u8>, stats: inout Span<u64>) -> u32
     spec {
-        effects div
         requires stats.count >= 2
     } {
         let md: u32 = W.manhattan(board)
@@ -290,21 +287,18 @@ pub struct TaquinEngine<W: PackedBoardOps> {
 }
 
 /// Public WASM exports instantiating pure generic `TaquinEngine<SolverWidth3>` & `TaquinEngine<SolverWidth4>`.
-pub fun generate_3x3(seed: u64, out: inout Span<u64>) -> u64
-spec { effects div } {
+pub fun generate_3x3(seed: u64, out: inout Span<u64>) -> u64 {
     TaquinEngine<SolverWidth3>.generate_batch(seed: seed, &out)
 }
 
 /// Generates a batch of solvable 4x4 packed boards.
-pub fun generate_4x4(seed: u64, out: inout Span<u64>) -> u64
-spec { effects div } {
+pub fun generate_4x4(seed: u64, out: inout Span<u64>) -> u64 {
     TaquinEngine<SolverWidth4>.generate_batch(seed: seed, &out)
 }
 
 /// Optimal IDA* solver for 3x3 packed boards.
 pub fun solve_3x3(_ board: u64, path_out: inout Span<u8>, stats: inout Span<u64>) -> u32
 spec {
-    effects div
     requires stats.count >= 2
 } {
     TaquinEngine<SolverWidth3>.solve(board, &path_out, &stats)
@@ -313,7 +307,6 @@ spec {
 /// Optimal IDA* (Manhattan + Linear Conflict) solver for 4x4 packed boards.
 pub fun solve_4x4(_ board: u64, path_out: inout Span<u8>, stats: inout Span<u64>) -> u32
 spec {
-    effects div
     requires stats.count >= 2
 } {
     TaquinEngine<SolverWidth4>.solve(board, &path_out, &stats)

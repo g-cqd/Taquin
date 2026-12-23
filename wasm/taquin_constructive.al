@@ -67,7 +67,6 @@ pub struct ConstructiveSolver {
         scratch: inout Span<u8>,
     ) -> bool
     spec {
-        effects div
         requires start < 100 && target < 100 && scratch.count >= 512
     } {
         let len: usize = width * width
@@ -110,7 +109,6 @@ pub struct ConstructiveSolver {
         avoid: usize = 255,
     )
     spec {
-        effects div
         requires target < 100 && board.count >= width * width && scratch.count >= 512 && stats.count >= 2
     } {
         let len: usize = width * width
@@ -205,7 +203,6 @@ pub struct ConstructiveSolver {
         stats: inout Span<u64>,
     )
     spec {
-        effects div
         requires board.count >= width * width && scratch.count >= 512 && stats.count >= 2
     } {
         let len: usize = width * width
@@ -238,7 +235,6 @@ pub struct ConstructiveSolver {
         stats: inout Span<u64>,
     )
     spec {
-        effects div
         requires pos_a < 100 && pos_a + width < 100 && board.count >= width * width && scratch.count >= 512 && stats.count >= 2
     } {
         scratch[pos_a] = 1
@@ -257,7 +253,6 @@ pub struct ConstructiveSolver {
         stats: inout Span<u64>,
     )
     spec {
-        effects div
         requires r < width && r + 1 < width && left < width && board.count >= width * width && scratch.count >= 512 && stats.count >= 2
     } {
         for c in left..(width - 2) {
@@ -307,7 +302,6 @@ pub struct ConstructiveSolver {
         stats: inout Span<u64>,
     )
     spec {
-        effects div
         requires pos_a < 99 && board.count >= width * width && scratch.count >= 512 && stats.count >= 2
     } {
         scratch[pos_a] = 1
@@ -326,7 +320,6 @@ pub struct ConstructiveSolver {
         stats: inout Span<u64>,
     )
     spec {
-        effects div
         requires c < width && c + 1 < width && top < width && board.count >= width * width && scratch.count >= 512 && stats.count >= 2
     } {
         for r in top..(width - 2) {
@@ -375,7 +368,6 @@ pub struct ConstructiveSolver {
         stats: inout Span<u64>,
     )
     spec {
-        effects div
         requires base < width && base + 3 <= width && board.count >= width * width && sub_stats.count >= 2 && stats.count >= 2
     } {
         var packed: u64 = 0
@@ -410,7 +402,6 @@ pub struct ConstructiveSolver {
         stats: inout Span<u64>,
     ) -> u32
     spec {
-        effects div
         requires board.count >= width * width && scratch.count >= 512 && sub_stats.count >= 2 && stats.count >= 2
     } {
         let len: usize = width * width
@@ -441,7 +432,6 @@ pub fun any_solve_constructive(
     stats: inout Span<u64>,
 ) -> u32
 spec {
-    effects div
     requires board.count >= width * width && scratch.count >= 512 && sub_stats.count >= 2 && stats.count >= 2
 } {
     ConstructiveSolver.solve(&board, width: width, &scratch, &sub_path, &sub_stats, &path_out, &stats)

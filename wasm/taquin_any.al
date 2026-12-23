@@ -13,8 +13,7 @@ struct LemireRng {
         Self(state: seed)
     }
 
-    mutating fun next_bounded(_ limit: u64) -> usize
-    spec { effects div } {
+    mutating fun next_bounded(_ limit: u64) -> usize {
         var m: u64 = 0
         for true {
             self.state = SplitMix64__step(self.state)
@@ -126,7 +125,6 @@ pub struct TaquinAny {
     /// bijection (single O(N²) pass, zero rejection retries, zero O(N⁴) inversion scans!).
     pub static fun generate(width: usize, seed: u64, out: inout Span<u8>)
     spec {
-        effects div
         requires width >= 2 && width <= 16 && out.count >= width * width
     } {
         let len: usize = width * width
@@ -189,7 +187,6 @@ pub fun any_is_solvable(_ board: Span<u8>, width: usize) -> bool {
 /// WASM export: uniform O(N²) solvable board generator.
 pub fun any_generate(width: usize, seed: u64, out: inout Span<u8>)
 spec {
-    effects div
     requires width >= 2 && width <= 16 && out.count >= width * width
 } {
     TaquinAny.generate(width: width, seed: seed, &out)

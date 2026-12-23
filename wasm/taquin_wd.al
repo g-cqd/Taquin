@@ -92,8 +92,7 @@ struct WdRng {
         Self(state: seed)
     }
 
-    private mutating fun next_bounded(_ limit: u64) -> usize
-    spec { effects div } {
+    private mutating fun next_bounded(_ limit: u64) -> usize {
         var m: u64 = 0
         for true {
             self.state = SplitMix64__step(self.state)
@@ -133,7 +132,6 @@ pub struct WalkingDistance {
         count_buf: inout Span<u64>,
     ) -> u16
     spec {
-        effects div
         requires ht_keys.count >= 65536 && ht_ids.count >= 65536 && queue.count >= 25000 && wd_dist.count >= 25000 && count_buf.count >= 1
     } {
         var slot: usize = WalkingDistance.hash_slot(key)
@@ -180,7 +178,6 @@ pub struct WalkingDistance {
         count_buf: inout Span<u64>,
     )
     spec {
-        effects div
         requires cur_id < 25000 && ht_keys.count >= 65536 && ht_ids.count >= 65536 && queue.count >= 25000 && wd_dist.count >= 25000 && wd_link.count >= 200000 && count_buf.count >= 1
     } {
         let state: u64 = queue[cur_id]
@@ -240,7 +237,6 @@ pub struct WalkingDistance {
         count_buf: inout Span<u64>,
     ) -> u32
     spec {
-        effects div
         requires ht_keys.count >= 65536 && ht_ids.count >= 65536 && queue.count >= 25000 && wd_dist.count >= 25000 && wd_link.count >= 200000 && count_buf.count >= 1
     } {
         for i in 0..65536 {
@@ -277,7 +273,6 @@ pub struct WalkingDistance {
 
     private static fun lookup_id(_ key: u64, _ ht_keys: Span<u64>, _ ht_ids: Span<u16>) -> u16
     spec {
-        effects div
         requires ht_keys.count >= 65536 && ht_ids.count >= 65536
         ensures result < 25000
     } {
@@ -411,7 +406,6 @@ pub struct WalkingDistance {
         stats: inout Span<u64>,
     ) -> u32
     spec {
-        effects div
         requires wd_dist.count >= 25000 && wd_link.count >= 200000 && path_out.count >= 128 && stats.count >= 2
     } {
         let nodes: u64 = stats[0] +% 1
@@ -719,7 +713,6 @@ pub struct WalkingDistance {
         stats: inout Span<u64>,
     ) -> u32
     spec {
-        effects div
         requires ht_keys.count >= 65536 && ht_ids.count >= 65536 && wd_dist.count >= 25000 && wd_link.count >= 200000 && path_out.count >= 128 && stats.count >= 2
     } {
         let md_x: u32 = WalkingDistance.md_x_total(board)
@@ -770,8 +763,7 @@ pub struct WalkingDistance {
     }
 
     /// Generates `out.count` uniformly solvable 4×4 packed boards via Lemire + O(1) parity bijection.
-    pub static fun generate_4x4_fast(seed: u64, out: inout Span<u64>) -> u64
-    spec { effects div } {
+    pub static fun generate_4x4_fast(seed: u64, out: inout Span<u64>) -> u64 {
         var rng = WdRng(seed)
         var checksum: u64 = 0
         for idx in 0..out.count {
@@ -815,7 +807,6 @@ pub fun wd_init(
     count_buf: inout Span<u64>,
 ) -> u32
 spec {
-    effects div
     requires ht_keys.count >= 65536 && ht_ids.count >= 65536 && queue.count >= 25000 && wd_dist.count >= 25000 && wd_link.count >= 200000 && count_buf.count >= 1
 } {
     WalkingDistance.init_tables(&ht_keys, &ht_ids, &queue, &wd_dist, &wd_link, &count_buf)
@@ -833,7 +824,6 @@ pub fun solve_4x4_wd(
     stats: inout Span<u64>,
 ) -> u32
 spec {
-    effects div
     requires ht_keys.count >= 65536 && ht_ids.count >= 65536 && wd_dist.count >= 25000 && wd_link.count >= 200000 && path_out.count >= 128 && stats.count >= 2
 } {
     WalkingDistance.solve_4x4_wd(
@@ -849,7 +839,6 @@ spec {
 }
 
 /// WASM export: fast uniform O(1)-parity 4×4 board generator.
-pub fun generate_4x4_fast(seed: u64, out: inout Span<u64>) -> u64
-spec { effects div } {
+pub fun generate_4x4_fast(seed: u64, out: inout Span<u64>) -> u64 {
     WalkingDistance.generate_4x4_fast(seed: seed, &out)
 }

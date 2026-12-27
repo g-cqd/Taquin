@@ -47,10 +47,9 @@ pub struct Width4: BoardWidth {
     }
 }
 
-/// Packed 64-bit board wrapper with `@derive(Equatable)`, overloaded `init(...)`,
+/// Packed 64-bit board wrapper with Tier-0 `Equatable`, overloaded `init(...)`,
 /// integer-literal init, and refined tile subscripting (`b[pos]`).
-@derive(Equatable)
-pub struct PackedBoard {
+pub struct PackedBoard: Equatable {
     /// 16 packed 4-bit nibbles (tile `i` in bits `4*i ..< 4*i+4`).
     pub let bits: u64
 
@@ -67,7 +66,7 @@ pub struct PackedBoard {
     }
 
     /// Reads the tile (`0..15`) at refined cell position `pos` (`0..15`).
-    pub subscript(self, _ pos: BoardPos) -> Tile
+    pub subscript(_ pos: BoardPos) -> Tile
     spec {
         effects no_alloc, no_recursion
         ensures result <= 15

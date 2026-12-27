@@ -36,7 +36,7 @@ echo "==> [2/4] Type-checking & FormalSAT proof verification..."
 "$AL_BIN" verify "${FILES[@]}"
 
 echo "==> [3/4] Compiling 5 Taquin modules -> wasm32 -O3 object (100% pure-al, ZERO Swift/C/clang)..."
-"$AL_BIN" build-obj --target wasm32 -O3 "${FILES[@]}" -o "$TMP_DIR/taquin.o"
+"$AL_BIN" build --emit=obj --target wasm32 -O3 "${FILES[@]}" -o "$TMP_DIR/taquin.o"
 
 echo "==> [4/4] Linking minimal standalone docs/taquin.wasm..."
 "$WASM_LD" \

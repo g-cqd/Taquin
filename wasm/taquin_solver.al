@@ -2,46 +2,48 @@
 safe mod aemi.benchmarks.taquin_solver
 
 /// Cross-module links to the FormalSAT-proven specializations in `taquin_board.al`.
-native fun SplitMix64__step(_ state: u64) -> u64
-native fun SplitMix64__mix(_ state: u64) -> u64
+extern "C" {
+    fun SplitMix64__step(_ state: u64) -> u64
+    fun SplitMix64__mix(_ state: u64) -> u64
 
-native fun Taquin__Width3__goal() -> u64
-native fun Taquin__Width3__get_tile(_ board: u64, at pos: usize) -> u8
-native fun Taquin__Width3__swap_cells(_ board: u64, _ a: usize, _ b: usize) -> u64
-native fun Taquin__Width3__slide_blank(_ board: u64, blank: usize, next: usize) -> u64
-native fun Taquin__Width3__find_blank(_ board: u64) -> usize
-native fun Taquin__Width3__tile_manhattan(_ tile: u8, at pos: usize) -> u32
-native fun Taquin__Width3__manhattan(_ board: u64) -> u32
-native fun Taquin__Width3__linear_conflict(_ board: u64) -> u32
-native fun Taquin__Width3__is_solvable(_ board: u64) -> bool
-native fun Taquin__Width3__step_blank(_ blank: usize, dir: u8) -> usize
-native fun Taquin__Width3__next_linear_conflict(
-    _ board: u64,
-    _ next_board: u64,
-    blank: usize,
-    next: usize,
-    dir: u8,
-    lc: u32,
-) -> u32
+    fun Taquin__Width3__goal() -> u64
+    fun Taquin__Width3__get_tile(_ board: u64, at pos: usize) -> u8
+    fun Taquin__Width3__swap_cells(_ board: u64, _ a: usize, _ b: usize) -> u64
+    fun Taquin__Width3__slide_blank(_ board: u64, blank: usize, next: usize) -> u64
+    fun Taquin__Width3__find_blank(_ board: u64) -> usize
+    fun Taquin__Width3__tile_manhattan(_ tile: u8, at pos: usize) -> u32
+    fun Taquin__Width3__manhattan(_ board: u64) -> u32
+    fun Taquin__Width3__linear_conflict(_ board: u64) -> u32
+    fun Taquin__Width3__is_solvable(_ board: u64) -> bool
+    fun Taquin__Width3__step_blank(_ blank: usize, dir: u8) -> usize
+    fun Taquin__Width3__next_linear_conflict(
+        _ board: u64,
+        _ next_board: u64,
+        blank: usize,
+        next: usize,
+        dir: u8,
+        lc: u32,
+    ) -> u32
 
-native fun Taquin__Width4__goal() -> u64
-native fun Taquin__Width4__get_tile(_ board: u64, at pos: usize) -> u8
-native fun Taquin__Width4__swap_cells(_ board: u64, _ a: usize, _ b: usize) -> u64
-native fun Taquin__Width4__slide_blank(_ board: u64, blank: usize, next: usize) -> u64
-native fun Taquin__Width4__find_blank(_ board: u64) -> usize
-native fun Taquin__Width4__tile_manhattan(_ tile: u8, at pos: usize) -> u32
-native fun Taquin__Width4__manhattan(_ board: u64) -> u32
-native fun Taquin__Width4__linear_conflict(_ board: u64) -> u32
-native fun Taquin__Width4__is_solvable(_ board: u64) -> bool
-native fun Taquin__Width4__step_blank(_ blank: usize, dir: u8) -> usize
-native fun Taquin__Width4__next_linear_conflict(
-    _ board: u64,
-    _ next_board: u64,
-    blank: usize,
-    next: usize,
-    dir: u8,
-    lc: u32,
-) -> u32
+    fun Taquin__Width4__goal() -> u64
+    fun Taquin__Width4__get_tile(_ board: u64, at pos: usize) -> u8
+    fun Taquin__Width4__swap_cells(_ board: u64, _ a: usize, _ b: usize) -> u64
+    fun Taquin__Width4__slide_blank(_ board: u64, blank: usize, next: usize) -> u64
+    fun Taquin__Width4__find_blank(_ board: u64) -> usize
+    fun Taquin__Width4__tile_manhattan(_ tile: u8, at pos: usize) -> u32
+    fun Taquin__Width4__manhattan(_ board: u64) -> u32
+    fun Taquin__Width4__linear_conflict(_ board: u64) -> u32
+    fun Taquin__Width4__is_solvable(_ board: u64) -> bool
+    fun Taquin__Width4__step_blank(_ blank: usize, dir: u8) -> usize
+    fun Taquin__Width4__next_linear_conflict(
+        _ board: u64,
+        _ next_board: u64,
+        blank: usize,
+        next: usize,
+        dir: u8,
+        lc: u32,
+    ) -> u32
+}
 
 /// Protocol-oriented packed board operations — monomorphized per width with zero runtime dispatch!
 pub protocol PackedBoardOps {
@@ -152,7 +154,7 @@ pub struct TaquinEngine<W: PackedBoardOps> {
         var checksum: u64 = 0
         for idx in 0..out.count {
             var board: u64 = start_goal
-            for true {
+            while true {
                 board = start_goal
                 var rem: usize = cells -% 1
                 for rem > 0 invariant rem < cells {
@@ -262,7 +264,7 @@ pub struct TaquinEngine<W: PackedBoardOps> {
         }
         let blank: usize = W.find_blank(board)
         var bound: u32 = md +% lc
-        for true {
+        while true {
             let t: u32 = TaquinEngine<W>.ida_dfs(
                 board,
                 blank: blank,

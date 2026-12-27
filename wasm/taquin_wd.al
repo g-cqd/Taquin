@@ -1,13 +1,15 @@
 // style:disable:file lint naming_convention, file_length, function_body_length, cyclomatic_complexity -- WASM C-ABI export names match docs/taquin-wasm.js
 safe mod aemi.benchmarks.taquin_wd
 
-native "al" fun SplitMix64__step(_ state: u64) -> u64
-native "al" fun SplitMix64__mix(_ state: u64) -> u64
-native "al" fun Taquin__Width4__get_tile(_ board: u64, at pos: usize) -> u8
-native "al" fun Taquin__Width4__swap_cells(_ board: u64, _ a: usize, _ b: usize) -> u64
-native "al" fun Taquin__Width4__slide_blank(_ board: u64, blank: usize, next: usize) -> u64
-native "al" fun Taquin__Width4__find_blank(_ board: u64) -> usize
-native "al" fun Taquin__Width4__step_blank(_ blank: usize, dir: u8) -> usize
+extern "C" {
+    fun SplitMix64__step(_ state: u64) -> u64
+    fun SplitMix64__mix(_ state: u64) -> u64
+    fun Taquin__Width4__get_tile(_ board: u64, at pos: usize) -> u8
+    fun Taquin__Width4__swap_cells(_ board: u64, _ a: usize, _ b: usize) -> u64
+    fun Taquin__Width4__slide_blank(_ board: u64, blank: usize, next: usize) -> u64
+    fun Taquin__Width4__find_blank(_ board: u64) -> usize
+    fun Taquin__Width4__step_blank(_ blank: usize, dir: u8) -> usize
+}
 
 /// 64-bit register-packed IDA*+WD+LC state with overloaded `init(...)` constructor & zero-cost field accessors.
 struct WdState {
@@ -94,7 +96,7 @@ struct WdRng {
 
     private mutating fun next_bounded(_ limit: u64) -> usize {
         var m: u64 = 0
-        for true {
+        while true {
             self.state = SplitMix64__step(self.state)
             let r: u64 = SplitMix64__mix(self.state) & 0xFFFFFFFF
             m = r *% limit
@@ -135,7 +137,7 @@ pub struct WalkingDistance {
         requires ht_keys.count >= 65536 && ht_ids.count >= 65536 && queue.count >= 25000 && wd_dist.count >= 25000 && count_buf.count >= 1
     } {
         var slot: usize = WalkingDistance.hash_slot(key)
-        for true invariant slot < 65536 {
+        while true invariant slot < 65536 {
             let existing: u64 = ht_keys[slot]
             if existing == key {
                 return ht_ids[slot]
@@ -277,7 +279,7 @@ pub struct WalkingDistance {
         ensures result < 25000
     } {
         var slot: usize = WalkingDistance.hash_slot(key)
-        for true invariant slot < 65536 {
+        while true invariant slot < 65536 {
             let existing: u64 = ht_keys[slot]
             if existing == key {
                 let id: u16 = ht_ids[slot]
@@ -740,7 +742,7 @@ pub struct WalkingDistance {
         let v_lc: u32 = md_y +% (lc_r2 << 1)
         let h_lc: u32 = md_x +% (lc_c2 << 1)
         var bound: u32 = (wdr > v_lc ? wdr : v_lc) +% (wdc > h_lc ? wdc : h_lc)
-        for true {
+        while true {
             let t: u32 = WalkingDistance.ida_wd_dfs(
                 board,
                 state: root_state,

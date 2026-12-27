@@ -4,9 +4,8 @@ safe mod aemi.benchmarks.taquin_constructive
 /// Refined constructive board width (`4..10`).
 pub type GridWidth = usize where value >= 4 && value <= 10
 
-native "al" fun any_find_tile(_ board: Span<u8>, len: usize, tile: u8) -> usize
-native "al" fun any_step_blank(_ blank: usize, dir: u8, width: usize) -> usize
-native "al" fun solve_3x3(_ board: u64, path_out: inout Span<u8>, stats: inout Span<u64>) -> u32
+use aemi.benchmarks.taquin_any
+use aemi.benchmarks.taquin_solver
 
 /// Guaranteed constructive layer-by-layer + optimal-3×3 solver for ANY uniformly random
 /// solvable `4×4`..`10×10` board, compiled natively to WebAssembly.

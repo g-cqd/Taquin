@@ -2,8 +2,10 @@
 safe mod aemi.benchmarks.taquin_any
 
 /// Cross-module PRNG from FormalSAT-proven `taquin_board.al`.
-native fun SplitMix64__step(_ state: u64) -> u64
-native fun SplitMix64__mix(_ state: u64) -> u64
+extern "C" {
+    fun SplitMix64__step(_ state: u64) -> u64
+    fun SplitMix64__mix(_ state: u64) -> u64
+}
 
 /// Stateful Lemire (2019) unbiased multiply-high sampler over SplitMix64.
 struct LemireRng {
@@ -15,7 +17,7 @@ struct LemireRng {
 
     mutating fun next_bounded(_ limit: u64) -> usize {
         var m: u64 = 0
-        for true {
+        while true {
             self.state = SplitMix64__step(self.state)
             let r: u64 = SplitMix64__mix(self.state) & 0xFFFFFFFF
             m = r *% limit

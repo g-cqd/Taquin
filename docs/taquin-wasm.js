@@ -148,7 +148,7 @@
 			return unpack(outU64[0], 4);
 		}
 		const len = width * width;
-		exportsObj.any_generate(BigInt(width), s, spanDesc(6, ANY_OFFSET, len));
+		exportsObj.any_generate(width, s, spanDesc(6, ANY_OFFSET, len));
 		return Array.from(new Uint8Array(exportsObj.memory.buffer, ANY_OFFSET, len));
 	}
 
@@ -167,7 +167,7 @@
 			if (moveCount >= 0x7ffffffe || moveCount > 128) {
 				return null;
 			}
-			if (!exportsObj.taquin3_verify(board, PATH_OFFSET, 128n, BigInt(moveCount))) {
+			if (!exportsObj.taquin3_verify(board, PATH_OFFSET, 128n, moveCount)) {
 				return null;
 			}
 		} else if (width === 4 && wdReady) {
@@ -182,7 +182,7 @@
 				spanDesc(8, STATS_OFFSET, 2)
 			);
 			if (moveCount < 0x7ffffffe && moveCount <= 128) {
-				if (!exportsObj.taquin4_verify(board, PATH_OFFSET, 128n, BigInt(moveCount))) {
+				if (!exportsObj.taquin4_verify(board, PATH_OFFSET, 128n, moveCount)) {
 					return null;
 				}
 			} else {

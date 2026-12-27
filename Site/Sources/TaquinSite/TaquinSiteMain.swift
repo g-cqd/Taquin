@@ -1,4 +1,4 @@
-internal import Ampersand
+internal import AmpersandCore
 internal import Esperluette
 internal import Foundation
 

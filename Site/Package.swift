@@ -5,7 +5,7 @@ let useRemoteDeps = Context.environment["TAQUIN_USE_REMOTE_DEPS"] != nil
 
 let esperluetteDep: Package.Dependency =
     useRemoteDeps
-    ? .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.13.0")
+    ? .package(url: "https://github.com/g-cqd/Esperluette.git", from: "0.14.0")
     : .package(name: "Esperluette", path: "../../../family/Esperluette")
 
 let package = Package(
@@ -20,7 +20,7 @@ let package = Package(
             name: "TaquinSite",
             dependencies: [
                 .product(name: "Esperluette", package: "Esperluette"),
-                .product(name: "Ampersand", package: "Esperluette")
+                .product(name: "AmpersandCore", package: "Esperluette")
             ],
             swiftSettings: [
                 .swiftLanguageMode(.v6),
